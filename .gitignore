@@ -1,0 +1,22 @@
+# Entorno virtual / bytecode
+venv/
+__pycache__/
+*.pyc
+
+# Credenciales y configuración local (nunca se versionan)
+.env
+credentials/
+
+# Datos de trabajo del proceso (facturas y logs reales)
+entrada/
+procesadas/
+con_errores/
+logs/
+
+# Archivos pesados / backups sueltos
+*.zip
+
+# Editor / SO
+.vscode/
+.idea/
+Thumbs.db

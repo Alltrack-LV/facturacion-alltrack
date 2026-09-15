@@ -1,0 +1,14 @@
+venv/
+__pycache__/
+*.pyc
+.env
+.env.example
+logs/
+entrada/
+procesadas/
+con_errores/
+credentials/
+tests/
+*.pdf
+.git
+README.md
