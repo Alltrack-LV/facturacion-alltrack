@@ -1,0 +1,16 @@
+services:
+  factura_odoo:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./entrada:/app/entrada
+      - ./procesadas:/app/procesadas
+      - ./con_errores:/app/con_errores
+      - ./logs:/app/logs
+      # Credencial de la cuenta de servicio de Google Drive (ver
+      # GOOGLE_DRIVE_CREDENTIALS_FILE en .env.example). Solo lectura: el
+      # contenedor no necesita escribirlo, y nunca debe empaquetarse
+      # dentro de la imagen.
+      - ./credentials:/app/credentials:ro

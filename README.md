@@ -1,0 +1,344 @@
+# Carga automática de facturas de proveedor a Odoo
+
+Script que lee facturas de proveedor en PDF (con cualquier diseño/formato,
+ya sean digitales o escaneadas), interpreta su contenido con IA (Claude) y
+las carga en Odoo como **facturas en borrador**, vía la API de Odoo.
+
+El objetivo es ahorrar el tipeo manual de cada factura. La revisión y
+confirmación contable la sigue haciendo una persona en Odoo — el script
+nunca valida/publica una factura automáticamente.
+
+## Qué hace, paso a paso
+
+1. Toma los PDFs de facturas de proveedor pendientes en **Google Drive**
+   (carpeta compartida de la empresa, si `GOOGLE_DRIVE_FOLDER_ID` está
+   configurado), o si no de la carpeta de entrada local configurada
+   (`CARPETA_ENTRADA`) — o de un archivo/carpeta puntual si se le pasa por
+   línea de comandos, para pruebas manuales.
+2. Le manda el PDF completo a Claude (API de Anthropic), que lo lee —
+   texto o imagen escaneada, no importa el formato del proveedor — y
+   devuelve los datos estructurados: proveedor, CUIT, tipo de comprobante,
+   fecha, items, IVA desglosado, CAE, totales, etc.
+3. **Si la factura está en dólares (USD)**, convierte todos los importes a
+   pesos argentinos usando la cotización de referencia oficial del BCRA
+   (Comunicación A 3500) de la fecha de emisión, y la carga en Odoo ya
+   en ARS (ver [Conversión de dólares a pesos](#conversión-de-dólares-a-pesos-usd--ars)
+   más abajo).
+4. Busca el proveedor en Odoo por CUIT (o lo crea si no existe).
+5. Busca los impuestos de compra correspondientes a cada alícuota de IVA.
+6. Si ya existe una factura para el mismo proveedor + número de
+   comprobante + fecha de emisión, no la duplica (ver [Duplicados](#cosas-para-tener-en-cuenta)
+   más abajo).
+7. Crea la factura (`account.move`, tipo "factura de proveedor") **en
+   estado borrador**, con todas las líneas, impuestos y una nota con el
+   detalle de CAE / observaciones / advertencias de la extracción.
+8. Adjunta el PDF original de la factura a ese `account.move` en Odoo (se
+   ve tanto en la lista de adjuntos como en el visor de PDF de la
+   factura), para no tener que ir a buscarlo aparte a la hora de revisarla.
+9. Mueve el PDF ya procesado, y lo renombra a `AAAA-MM-DD - RAZON SOCIAL -
+   CUIT.pdf` (fecha de emisión, proveedor y CUIT tal como los leyó la IA):
+   - Si se cargó bien (o era un duplicado): a
+     `CARPETA_PROCESADAS/AAAA-MM/`, usando el año y mes de la **fecha de
+     emisión** de la factura (o a `.../sin_fecha/` si no se pudo extraer
+     una fecha válida).
+   - Si falló: a `CARPETA_ERRORES/`, sin subcarpetas, para revisarlo a
+     mano. Si la extracción no llegó a leer nada (ej. PDF corrupto), se
+     conserva el nombre original en vez de inventar uno.
+10. Deja un registro CSV de auditoría (`logs/auditoria_*.csv`) con el
+    resultado de cada archivo procesado (nombre original y nombre final).
+
+## Instalación
+
+```bash
+cd factura_odoo
+python3 -m venv venv
+source venv/bin/activate    # en Windows: venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Completá el archivo `.env` con:
+
+- **Datos de Odoo**: URL del servidor, nombre de la base de datos, usuario
+  y API key. La API key se genera en Odoo en *Ajustes → Usuarios y
+  Compañías → Usuarios → (tu usuario) → Cuenta → Claves de API → Nueva
+  clave de API*.
+- **`ODOO_DEFAULT_EXPENSE_ACCOUNT_ID`**: el ID de la cuenta contable que se
+  va a usar en cada línea de factura (como no armamos un maestro de
+  productos, cada línea necesita una cuenta). Se puede ajustar después,
+  factura por factura, antes de confirmarla en Odoo.
+- **`ANTHROPIC_API_KEY`**: se genera en
+  [console.anthropic.com](https://console.anthropic.com/settings/keys).
+- **Carpetas** (`CARPETA_ENTRADA`, `CARPETA_PROCESADAS`, `CARPETA_ERRORES`):
+  opcionales, con valores por defecto `entrada/`, `procesadas/` y
+  `con_errores/` dentro del proyecto. Se crean solas si no existen. Podés
+  apuntarlas a rutas absolutas (ej. una carpeta compartida en red) si
+  querés.
+- **Google Drive** (`GOOGLE_DRIVE_FOLDER_ID`, `GOOGLE_DRIVE_CREDENTIALS_FILE`):
+  opcional — ver la sección [Carpeta de Google Drive](#carpeta-de-google-drive-como-fuente-de-facturas)
+  más abajo para el paso a paso completo.
+
+## Uso
+
+Modo normal: procesa todo lo que esté pendiente en el origen configurado
+— Google Drive si `GOOGLE_DRIVE_FOLDER_ID` está seteado, si no la carpeta
+de entrada local (`CARPETA_ENTRADA`):
+
+```bash
+python procesar_facturas.py
+```
+
+También se puede apuntar a un archivo o carpeta LOCAL puntual (útil para
+pruebas): en ese caso Google Drive se ignora, aunque esté configurado.
+
+```bash
+python procesar_facturas.py "/ruta/a/factura.pdf"
+python procesar_facturas.py "/ruta/a/carpeta_de_facturas/"
+```
+
+En todos los casos, cada PDF procesado se mueve automáticamente a
+`CARPETA_PROCESADAS/AAAA-MM/` (según la fecha de emisión) o a
+`CARPETA_ERRORES/` si falló — no hace falta ningún flag adicional. Si el
+origen fue Google Drive, el mismo movimiento se replica DENTRO de Drive
+(ver la sección de Drive más abajo).
+
+Al terminar, revisá:
+
+- La consola / el log en `logs/procesamiento.log` (rota solo cada
+  medianoche; se guardan los últimos 30 días como
+  `procesamiento.log.AAAAMMDD`).
+- El CSV de auditoría `logs/auditoria_AAAAMMDD.csv` (uno por día), que
+  lista archivo por archivo si se cargó, si era duplicada, o si dio
+  error — y cualquier advertencia de la extracción.
+- **En Odoo**, las facturas nuevas quedan en *Contabilidad → Proveedores →
+  Facturas*, en estado *Borrador*. Ahí se revisan y se confirman.
+
+## Carpeta de Google Drive como fuente de facturas
+
+El proceso puede tomar las facturas directamente de una carpeta de
+Google Drive compartida de la empresa, en vez de (o hasta que alguien
+copie un PDF a) una carpeta local. Se conecta con una **cuenta de
+servicio** de Google (no con el login de una persona), así que no
+necesita que nadie inicie sesión ni hay tokens que renovar a mano.
+
+### Configuración (una sola vez)
+
+1. Andá a [console.cloud.google.com](https://console.cloud.google.com),
+   creá (o elegí) un proyecto, y habilitá la **Google Drive API**
+   (*APIs & Services → Library*, buscar "Google Drive API" → *Enable*).
+2. Creá una **cuenta de servicio**: *IAM & Admin → Service Accounts →
+   Create Service Account*. No hace falta asignarle ningún rol de IAM
+   (el acceso se lo das después compartiendo la carpeta de Drive).
+3. Dentro de esa cuenta de servicio, pestaña **Keys → Add Key → JSON**:
+   se descarga un archivo `.json`. Guardalo en el servidor donde corre el
+   proceso, por ejemplo en `credentials/google_drive.json` dentro del
+   proyecto. **Es una credencial (como una contraseña): nunca la subas a
+   un repositorio ni la compartas por chat/mail sin cifrar.**
+4. Copiá el email de la cuenta de servicio (termina en
+   `...iam.gserviceaccount.com`; está en la lista de cuentas de servicio
+   y también dentro del JSON, campo `client_email`).
+5. En Google Drive, creá (o abrí) la carpeta donde la empresa va a dejar
+   las facturas de proveedor, click derecho → **Compartir**, y agregá ese
+   email con permiso de **Editor** (no alcanza con "Lector": el proceso
+   necesita mover los PDFs a las subcarpetas "procesadas"/"con_errores"
+   una vez que los procesa).
+6. El **ID de la carpeta** es la parte final de su URL en el navegador:
+   `https://drive.google.com/drive/folders/`**`ESTE_ES_EL_ID`**.
+7. Completá en el `.env`:
+   ```
+   GOOGLE_DRIVE_CREDENTIALS_FILE=credentials/google_drive.json
+   GOOGLE_DRIVE_FOLDER_ID=<el ID del paso 6>
+   ```
+
+### Cómo funciona una vez configurado
+
+En cada ciclo (`--continuo`) o corrida, el proceso:
+
+1. Lista los PDFs que están **directamente** dentro de la carpeta de
+   Drive (no mira subcarpetas — las de "procesadas"/"con_errores" las usa
+   como destino, no como origen).
+2. Descarga cada uno a `CARPETA_ENTRADA` (carpeta de staging local; ya no
+   hace falta que nadie copie archivos ahí a mano).
+3. Lo procesa exactamente igual que en modo local (extracción con IA,
+   carga a Odoo, adjunto del PDF, movimiento local a
+   `CARPETA_PROCESADAS`/`CARPETA_ERRORES`).
+4. Además, lo mueve y renombra DENTRO de Drive (mismo nombre
+   `AAAA-MM-DD - RAZON SOCIAL - CUIT.pdf` que usa localmente) a
+   `procesadas/AAAA-MM/` o `con_errores/` (subcarpetas que crea solo la
+   primera vez), para que no vuelva a aparecer como pendiente en el
+   próximo ciclo. Cualquiera que mire la carpeta compartida en Drive va a
+   ver el mismo ordenamiento y los mismos nombres que quedan localmente en
+   el servidor.
+
+Si el archivado dentro de Drive falla por algún motivo puntual (ej. un
+corte de red), el PDF se vuelve a descargar en el próximo ciclo — no hay
+riesgo de duplicar la factura en Odoo (la detección de duplicados de
+proveedor + número + fecha ya cubre ese caso), solo se reintenta mover el
+archivo en Drive.
+
+## Conversión de dólares a pesos (USD → ARS)
+
+Si Claude detecta que una factura está en dólares (`moneda: "USD"`), el
+script la convierte a pesos argentinos **antes** de cargarla en Odoo — la
+factura queda en Odoo enteramente en ARS, no en USD.
+
+- **Cotización usada**: el tipo de cambio de referencia mayorista que
+  publica el BCRA a diario, correspondiente a la Comunicación A 3500 (es
+  la que se usa habitualmente para valuación contable/impositiva en
+  Argentina). Se consulta en vivo contra la [API pública del
+  BCRA](https://api.bcra.gob.ar) — no requiere API key ni configuración.
+- **Fecha de la cotización**: la de la **fecha de emisión** de la
+  factura (no la fecha en que se procesa). Es el criterio contable
+  estándar.
+- **Fines de semana / feriados**: el BCRA no publica cotización esos
+  días, así que el script usa automáticamente la del último día hábil
+  anterior disponible (busca hasta 10 días hacia atrás).
+- **Qué se convierte**: todos los importes de la factura — cada línea
+  (precio unitario y subtotal), el neto gravado/no gravado/exento, el
+  IVA desglosado por alícuota, percepciones y el total. El campo
+  `moneda` de la factura queda en `"ARS"` para Odoo.
+- **Trazabilidad**: se agrega una nota en la factura de Odoo (y en el
+  CSV de auditoría) con el importe original en USD, la fecha y el valor
+  de la cotización usada, y el total ya convertido — para que quede
+  clara la conversión al revisar la factura antes de confirmarla.
+
+**Si no se puede determinar la cotización con confianza** (no se pudo
+leer la fecha de emisión, o el BCRA no responde / no tiene publicación
+en los últimos 10 días), el script **no inventa un valor**: deja la
+factura cargada en USD tal cual (igual que hoy) y agrega una advertencia
+para completar el tipo de cambio a mano antes de confirmarla — mismo
+criterio que se usa para cualquier otro dato dudoso de la extracción.
+
+## Modo continuo (`--continuo`)
+
+Para no tener que correr el script a mano cada vez, existe un modo que
+queda corriendo indefinidamente, revisando el origen configurado (Drive o
+`CARPETA_ENTRADA`) cada `INTERVALO_SEGUNDOS` (60 por defecto) y
+procesando lo que vaya apareciendo:
+
+```bash
+python procesar_facturas.py --continuo
+# o con un intervalo puntual, sin tocar el .env:
+python procesar_facturas.py --continuo --intervalo 30
+```
+
+Se detiene de forma prolija (termina el ciclo en curso y sale con código
+0) al recibir `SIGTERM` o `SIGINT` (`Ctrl+C`, o `docker stop`). Cada
+ciclo actualiza `logs/heartbeat` con la hora actual — es lo que usa el
+`HEALTHCHECK` del `Dockerfile` para saber si el proceso sigue vivo.
+
+### Correrlo como contenedor Docker (uso pensado para producción)
+
+El proyecto incluye `Dockerfile` y `docker-compose.yml`: el contenedor
+corre `procesar_facturas.py --continuo` como proceso principal, y Docker
+lo reinicia solo si se cae (`restart: unless-stopped`) — no hace falta
+`cron` ni un servicio de sistema aparte.
+
+```bash
+cp .env.example .env   # completar credenciales, como en la instalación normal
+docker compose up -d --build
+docker compose logs -f            # ver el log en vivo
+docker compose ps                 # ver el estado (incluye "healthy"/"unhealthy")
+docker compose down                # detener (manda SIGTERM, apagado prolijo)
+```
+
+Las carpetas `entrada/`, `procesadas/`, `con_errores/`, `logs/` y
+`credentials/` quedan mapeadas como volúmenes al mismo path relativo en
+el host (ver `docker-compose.yml`), así que los PDFs, los logs y la
+credencial de Google Drive son visibles/editables desde afuera del
+contenedor sin tener que entrar a él. Si estás usando Google Drive como
+origen (recomendado en producción), el JSON de la cuenta de servicio va
+en `./credentials/google_drive.json` en el host, antes de levantar el
+contenedor.
+
+## Cosas para tener en cuenta
+
+- **Nunca se confirma/valida ninguna factura automáticamente.** Es
+  intencional: la IA puede equivocarse (sobre todo en facturas de mala
+  calidad de escaneo), así que siempre queda una revisión humana antes de
+  que la factura impacte contablemente.
+- **Los "items" de cada factura se cargan sin producto asociado** (solo
+  descripción, cantidad, precio e impuesto), usando la cuenta contable por
+  defecto configurada en `.env`. Si querés que ciertos gastos vayan a
+  cuentas distintas según el proveedor o el tipo de ítem, es una mejora
+  natural para más adelante (por ejemplo, mapeando `proveedor → cuenta`).
+- **Localización argentina (l10n_ar)**: si tu Odoo tiene el módulo de
+  Argentina instalado, el script intenta completar el tipo de comprobante
+  AFIP (Factura A/B/C, ND, NC) automáticamente. Si tu configuración de
+  diarios/puntos de venta AFIP es particular, revisá ese campo en las
+  primeras facturas cargadas antes de confiar en el mapeo.
+- **Duplicados**: se detectan por proveedor + número de comprobante
+  (`punto de venta-número`) + fecha de emisión, todo a la vez. Si volvés a
+  correr el script sobre la misma factura (o el mismo proveedor manda el
+  mismo PDF dos veces), no crea una segunda — la marca como "duplicada" en
+  el CSV de auditoría y la mueve igual a `CARPETA_PROCESADAS/AAAA-MM/`. Si
+  la factura extraída no trae fecha de emisión legible, el chequeo cae a
+  solo proveedor + número (para no dejar de detectar el duplicado, aunque
+  sea con menos precisión).
+- **PDF adjunto en Odoo**: cada factura creada lleva adjunto el PDF
+  original, tanto en la lista de adjuntos como en el visor de PDF de la
+  factura (`message_main_attachment_id`, si tu versión de Odoo lo soporta).
+  En una factura marcada como "duplicada" no se vuelve a adjuntar nada
+  (se asume que la que ya está en Odoo lo tiene).
+- **Costo**: cada factura implica una llamada a la API de Anthropic (se
+  cobra por uso). Para volúmenes altos, conviene probar primero con un
+  lote chico.
+- **Campos dudosos**: si Claude no puede leer algo con confianza (un
+  importe borroso, un CUIT ilegible, etc.), lo deja en blanco y agrega una
+  advertencia — tanto en el CSV de auditoría como en la nota interna de la
+  factura en Odoo — en vez de inventar un valor.
+- **Movimiento y renombrado de archivos**: el script siempre mueve cada
+  PDF que procesa (nunca queda en la carpeta de entrada), y lo renombra a
+  `AAAA-MM-DD - RAZON SOCIAL - CUIT.pdf`. Si el proveedor o el CUIT no se
+  pudieron leer, esa parte del nombre queda como `SIN-CUIT`; si no se leyó
+  la fecha, como `SIN-FECHA`. Si dos facturas terminan con el mismo
+  nombre final (ej. dos facturas del mismo proveedor el mismo día), no se
+  pisan: se agrega un sufijo numérico al segundo archivo. El separador es
+  " - " (no "|"): "|" es inválido en nombres de archivo de Windows.
+- **Modo continuo**: si el proceso se cae a mitad de un archivo (ej. el
+  contenedor se reinicia), ese PDF queda en `CARPETA_ENTRADA` tal cual
+  estaba — no hay estado a medio escribir — y se vuelve a intentar solo en
+  el próximo ciclo.
+- **Google Drive**: el proceso solo mira PDFs que estén directamente
+  dentro de la carpeta configurada (no busca en subcarpetas). El permiso
+  compartido con la cuenta de servicio tiene que ser "Editor": con solo
+  "Lector" puede leer los PDFs pero no va a poder archivarlos en
+  `procesadas/`/`con_errores/` dentro de Drive.
+- **Conversión USD → ARS**: solo se convierten facturas en dólares
+  (`USD`); otras monedas extranjeras (EUR, etc.), si aparecieran, se
+  siguen cargando tal cual, sin conversión automática. Requiere que el
+  servidor tenga salida a internet hacia `api.bcra.gob.ar` (puerto 443).
+
+## Estructura del proyecto
+
+```
+factura_odoo/
+├── procesar_facturas.py   # script principal (CLI / modo continuo)
+├── extractor.py           # lectura de la factura con Claude -> JSON
+├── odoo_client.py         # conexión y carga a Odoo (XML-RPC)
+├── drive_client.py          # descarga/archivado en la carpeta de Google Drive
+├── moneda.py                  # conversión de facturas en USD a ARS
+├── cotizacion_bcra.py           # cliente de la API del BCRA (cotización oficial)
+├── schema.py                     # esquema de datos de una factura (pydantic)
+├── config.py                       # carga de configuración desde .env
+├── requirements.txt
+├── .env.example
+├── Dockerfile
+├── docker-compose.yml
+├── entrada/                 # carpeta de entrada / staging (CARPETA_ENTRADA)
+├── procesadas/               # facturas cargadas OK, en subcarpetas AAAA-MM
+├── con_errores/              # facturas que no se pudieron procesar
+├── credentials/               # JSON de la cuenta de servicio de Google Drive (no versionar)
+└── tests/
+    ├── test_smoke.py       # prueba de humo con datos simulados (Odoo)
+    └── test_moneda.py      # prueba de humo de la conversión USD -> ARS
+```
+
+## Próximos pasos posibles (no incluidos todavía)
+
+- Mapeo de productos/servicios recurrentes a cuentas contables
+  específicas por proveedor.
+- Lectura automática de una casilla de mail para disparar el
+  procesamiento sin intervención manual (Google Drive ya está cubierto).
+- Conciliación automática con órdenes de compra en Odoo, si empiezan a
+  usarse.

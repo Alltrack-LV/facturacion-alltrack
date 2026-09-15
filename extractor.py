@@ -1,0 +1,184 @@
+"""
+Extracción de datos de una factura en PDF usando la API de Anthropic (Claude).
+
+Claude puede leer PDFs directamente (texto y también facturas escaneadas /
+fotografiadas, gracias a su capacidad de visión), así que no hace falta
+OCR ni parsers específicos por proveedor: se le manda el PDF completo y un
+prompt con el esquema exacto que tiene que devolver.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from schema import DatosFactura
+
+logger = logging.getLogger("factura_odoo.extractor")
+
+PROMPT_SISTEMA = """\
+Sos un asistente contable experto en leer facturas de proveedores (en particular \
+facturas argentinas con formato AFIP, pero también facturas de otros países o \
+formatos libres). Tu tarea es leer el PDF adjunto e interpretar TODO su contenido \
+con la mayor precisión posible.
+
+Reglas importantes:
+- Devolvé ÚNICAMENTE un objeto JSON válido, sin texto antes ni después, sin \
+  markdown ni bloques de código.
+- El JSON debe seguir EXACTAMENTE el esquema que te paso a continuación (mismos \
+  nombres de campo). No agregues campos que no estén en el esquema.
+- Si un dato no figura en la factura o no se puede leer con confianza, poné null \
+  (o 0 para números, [] para listas, {{}} para objetos) según corresponda, y agregá \
+  una entrada en "advertencias" explicando qué campo quedó incompleto y por qué.
+- Los importes son números (no strings), usando punto como separador decimal, sin \
+  separador de miles.
+- Las fechas van en formato ISO YYYY-MM-DD.
+- Si la factura tiene varias alícuotas de IVA, desglosalas en "iva_detalle" con la \
+  alícuota como clave (ej: "21", "10.5") y el importe de IVA de esa alícuota como \
+  valor.
+- Sumá cada línea de "items" de forma consistente con los totales informados en la \
+  factura; si hay una diferencia de redondeo o algo no cierra, decilo en \
+  "advertencias" en vez de inventar un ajuste.
+- Prestá especial atención a los renglones de totales al pie de la factura (neto \
+  gravado, IVA, "Otros Tributos", percepciones, exento, no gravado). El campo \
+  "percepciones" tiene que reflejar TODO importe que la factura sume aparte de los \
+  ítems y el IVA para llegar al total (incluido cualquier renglón llamado "Otros \
+  Tributos"), no solo percepciones impositivas en sentido estricto. Verificá que \
+  items + IVA + percepciones + exento + no gravado = importe_total; si no cierra, \
+  advertilo.
+- Nunca inventes un CUIT, CAE o número de comprobante: si no se lee con claridad, \
+  dejalo en null y advertí sobre eso.
+
+Esquema JSON esperado (nombre_de_campo: tipo — descripción):
+{schema_json}
+"""
+
+
+def _pdf_a_base64(ruta_pdf: Path) -> str:
+    with open(ruta_pdf, "rb") as f:
+        return base64.standard_b64encode(f.read()).decode("utf-8")
+
+
+def _esquema_para_prompt() -> str:
+    """Arma una descripción legible del esquema a partir del modelo pydantic."""
+    campos = DatosFactura.model_fields
+    lineas = []
+    for nombre, info in campos.items():
+        tipo = info.annotation
+        descripcion = info.description or ""
+        lineas.append(f"  - {nombre} ({tipo}): {descripcion}")
+    # Además el detalle del sub-esquema de items
+    lineas.append("  - items[] cada item tiene:")
+    for nombre, info in ItemFacturaFields().items():
+        lineas.append(f"      - {nombre}: {info}")
+    return "\n".join(lineas)
+
+
+def ItemFacturaFields():
+    from schema import ItemFactura
+
+    return {
+        nombre: (info.description or "") for nombre, info in ItemFactura.model_fields.items()
+    }
+
+
+def extraer_datos_factura(
+    ruta_pdf: Path,
+    api_key: str,
+    modelo: str = "claude-sonnet-4-5",
+    max_reintentos: int = 2,
+) -> DatosFactura:
+    """
+    Envía el PDF de la factura a Claude y devuelve los datos parseados y
+    validados como DatosFactura. Lanza ValueError si, después de los
+    reintentos, la respuesta no se puede validar contra el esquema.
+    """
+    import anthropic  # import local para que el resto del módulo no dependa de tenerlo instalado
+
+    cliente = anthropic.Anthropic(api_key=api_key)
+    pdf_b64 = _pdf_a_base64(ruta_pdf)
+    prompt = PROMPT_SISTEMA.format(schema_json=_esquema_para_prompt())
+
+    ultimo_error = None
+    mensajes = [
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "document",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "application/pdf",
+                        "data": pdf_b64,
+                    },
+                },
+                {
+                    "type": "text",
+                    "text": "Extraé los datos de esta factura siguiendo el esquema indicado. Respondé solo con el JSON.",
+                },
+            ],
+        }
+    ]
+
+    for intento in range(1, max_reintentos + 2):
+        logger.info("Consultando a Claude (%s) para %s [intento %d]", modelo, ruta_pdf.name, intento)
+        respuesta = cliente.messages.create(
+            model=modelo,
+            max_tokens=4096,
+            system=prompt,
+            messages=mensajes,
+        )
+        texto = "".join(bloque.text for bloque in respuesta.content if bloque.type == "text").strip()
+        texto = _limpiar_json(texto)
+
+        try:
+            datos_dict = json.loads(texto)
+        except json.JSONDecodeError as e:
+            ultimo_error = f"La respuesta no es JSON válido: {e}\n---\n{texto[:2000]}"
+            logger.warning("Intento %d falló al parsear JSON: %s", intento, e)
+            mensajes.append({"role": "assistant", "content": texto})
+            mensajes.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Tu respuesta anterior no era JSON válido. Respondé de nuevo, "
+                        "ÚNICAMENTE con el objeto JSON, sin texto adicional ni markdown."
+                    ),
+                }
+            )
+            continue
+
+        try:
+            return DatosFactura.model_validate(datos_dict)
+        except ValidationError as e:
+            ultimo_error = f"El JSON no cumple el esquema: {e}"
+            logger.warning("Intento %d falló la validación del esquema: %s", intento, e)
+            mensajes.append({"role": "assistant", "content": texto})
+            mensajes.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "El JSON no cumple exactamente el esquema pedido. Corregí estos "
+                        f"errores y respondé de nuevo solo con el JSON corregido:\n{e}"
+                    ),
+                }
+            )
+            continue
+
+    raise ValueError(f"No se pudo extraer un JSON válido de {ruta_pdf.name} tras {max_reintentos + 1} intentos. Último error: {ultimo_error}")
+
+
+def _limpiar_json(texto: str) -> str:
+    """Quita fences de markdown (```json ... ```) si Claude los agrega igual."""
+    texto = texto.strip()
+    if texto.startswith("```"):
+        lineas = texto.splitlines()
+        if lineas[0].startswith("```"):
+            lineas = lineas[1:]
+        if lineas and lineas[-1].strip().startswith("```"):
+            lineas = lineas[:-1]
+        texto = "\n".join(lineas).strip()
+    return texto

@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+*.egg-info/
+
+# Entorno y secretos
+.env
+credentials/
+
+# Datos locales
+logs/
+FC_TO_\ ODOO/
+entrada/
+procesadas/
+con_errores/
+
+# IDE
+.idea/
+.vscode/
+*.swp
