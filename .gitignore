@@ -1,22 +1,27 @@
-# Entorno virtual / bytecode
-venv/
+# Python
 __pycache__/
 *.pyc
+*.pyo
+venv/
+.venv/
+*.egg-info/
 
-# Credenciales y configuración local (nunca se versionan)
+# Entorno y secretos
 .env
 credentials/
 
 # Datos de trabajo del proceso (facturas y logs reales)
+logs/
 entrada/
 procesadas/
 con_errores/
-logs/
+FC_TO_\ ODOO/
 
 # Archivos pesados / backups sueltos
 *.zip
 
-# Editor / SO
+# IDE / SO
 .vscode/
 .idea/
+*.swp
 Thumbs.db
