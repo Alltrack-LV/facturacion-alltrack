@@ -73,6 +73,22 @@ _CONDICION_IVA_A_BUSQUEDA = {
 }
 
 
+# Subcarpeta de origen en Drive (ver SUBCARPETAS_ORIGEN_DRIVE en
+# procesar_facturas.py) -> valor a guardar en el campo Studio
+# "Origen/Forma de Pago" (x_studio_origenforma_de_pago, selection) de
+# account.move. El campo usa como valor interno el mismo texto que la
+# etiqueta (opciones actuales: ML / TC / OTRO), así que el mapeo es
+# identidad -- pero se deja explícito (en vez de usar `origen` directo)
+# para no acoplar el nombre de la subcarpeta de Drive al valor interno del
+# campo de Odoo, que puede volver a cambiar.
+_CAMPO_ORIGEN = "x_studio_origenforma_de_pago"
+_ORIGEN_DRIVE_A_VALOR_ODOO = {
+    "ML": "ML",
+    "TC": "TC",
+    "OTRO": "OTRO",
+}
+
+
 def _formatear_numero_documento(punto_venta, numero_comprobante) -> str:
     """Formato PPPPP-NNNNNNNN (punto de venta a 5 dígitos, número a 8),
     que es lo que espera el campo l10n_latam_document_number de Odoo."""
@@ -434,7 +450,9 @@ class OdooClient:
     # ------------------------------------------------------------------ #
     # Creación de la factura
     # ------------------------------------------------------------------ #
-    def crear_factura_borrador(self, datos: DatosFactura, ruta_pdf: Path) -> ResultadoCarga:
+    def crear_factura_borrador(
+        self, datos: DatosFactura, ruta_pdf: Path, origen: Optional[str] = None
+    ) -> ResultadoCarga:
         nombre_archivo = ruta_pdf.name
         advertencias = list(datos.advertencias)
         lineas_sin_impuesto: List[str] = []
@@ -568,6 +586,16 @@ class OdooClient:
             valores_factura["currency_id"] = moneda_id
         if self.cfg.odoo_default_journal_id:
             valores_factura["journal_id"] = self.cfg.odoo_default_journal_id
+
+        valor_origen = _ORIGEN_DRIVE_A_VALOR_ODOO.get(origen) if origen else None
+        if valor_origen:
+            if self._campo_existe("account.move", _CAMPO_ORIGEN):
+                valores_factura[_CAMPO_ORIGEN] = valor_origen
+            else:
+                logger.warning(
+                    "No existe el campo '%s' en account.move; no se pudo guardar el origen '%s'.",
+                    _CAMPO_ORIGEN, origen,
+                )
 
         valores_factura.update(self._valores_l10n_ar(datos))
 

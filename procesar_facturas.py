@@ -12,9 +12,11 @@ Uso:
 
 Sin argumentos, el origen de las facturas es (en este orden):
     1. Google Drive, si GOOGLE_DRIVE_FOLDER_ID está configurado en el .env
-       (se descarga cada PDF pendiente a CARPETA_ENTRADA antes de
-       procesarlo, y después se archiva DENTRO de Drive en
-       procesadas/AAAA-MM o con_errores, igual que localmente).
+       (se leen los PDFs pendientes de las subcarpetas "a procesar/ML",
+       "a procesar/TC" y "a procesar/OTRO" dentro de la carpeta raíz, se
+       descarga cada uno a CARPETA_ENTRADA antes de procesarlo, y después
+       se archiva DENTRO de Drive en procesadas/AAAA-MM o con_errores -sin
+       distinguir origen-, igual que localmente).
     2. Si no, la carpeta local CARPETA_ENTRADA.
 Si se pasa un archivo/carpeta puntual por línea de comandos, ese tiene
 prioridad y Google Drive se ignora (modo manual/pruebas).
@@ -51,7 +53,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
 from config import Config
 from drive_client import ArchivoDrive, DriveClient, DriveError
@@ -63,6 +65,14 @@ from schema import DatosFactura
 DIR_SCRIPT = Path(__file__).parent
 DIR_LOGS = DIR_SCRIPT / "logs"
 ARCHIVO_HEARTBEAT = DIR_LOGS / "heartbeat"
+
+# Dentro de la carpeta raíz de Drive, las facturas pendientes se leen de
+# "a procesar/ML" y "a procesar/TC" (el origen distingue el tipo de
+# factura; por ahora solo se usa para elegir la carpeta de lectura). Los
+# destinos "procesadas"/"con_errores" siguen siendo únicos y planos (por
+# AAAA-MM), sin distinguir origen.
+CARPETA_DRIVE_A_PROCESAR = "a procesar"
+SUBCARPETAS_ORIGEN_DRIVE = ("ML", "TC", "OTRO")
 
 _RE_FECHA_ISO = re.compile(r"^\d{4}-\d{2}")
 _RE_FECHA_ISO_COMPLETA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -182,13 +192,18 @@ class ResultadoProceso:
 
 
 def procesar_un_archivo(
-    ruta_pdf: Path, config: Config, odoo: OdooClient, archivo_auditoria: Path
+    ruta_pdf: Path, config: Config, odoo: OdooClient, archivo_auditoria: Path, origen: Optional[str] = None
 ) -> ResultadoProceso:
+    """`origen` es la subcarpeta de Drive de la que vino el PDF ("ML" /
+    "TC" / "OTRO", ver SUBCARPETAS_ORIGEN_DRIVE), o None en modo local
+    (carpeta/archivo pasado por línea de comandos, sin esa distinción).
+    Se usa para completar el campo "Origen/Forma de Pago" en Odoo."""
     log = logging.getLogger("factura_odoo")
     fila_auditoria = {
         "archivo": ruta_pdf.name,
         "archivo_destino": "",
         "fecha_procesamiento": datetime.now().isoformat(timespec="seconds"),
+        "origen": origen or "",
         "resultado": "",
         "invoice_id": "",
         "proveedor": "",
@@ -207,7 +222,7 @@ def procesar_un_archivo(
 
         datos = convertir_a_pesos_si_corresponde(datos)
 
-        resultado = odoo.crear_factura_borrador(datos, ruta_pdf)
+        resultado = odoo.crear_factura_borrador(datos, ruta_pdf, origen=origen)
 
         fila_auditoria.update(
             {
@@ -304,19 +319,27 @@ def procesar_lote_drive(
     odoo: OdooClient,
     archivo_auditoria: Path,
 ) -> int:
-    """Descarga a `carpeta_entrada` los PDFs pendientes en la carpeta de
-    Drive, los procesa igual que en modo local, y además los archiva DENTRO
-    de Drive (procesadas/AAAA-MM o con_errores, espejo de lo local) para
-    que no vuelvan a aparecer como pendientes en el próximo ciclo. Devuelve
-    la cantidad de archivos encontrados y procesados."""
+    """Descarga a `carpeta_entrada` los PDFs pendientes en Drive (los que
+    están dentro de "a procesar/ML", "a procesar/TC" y "a procesar/OTRO",
+    dentro de la carpeta raíz), los procesa igual que en modo local, y
+    además los archiva DENTRO de Drive (procesadas/AAAA-MM o con_errores,
+    espejo de lo local) para que no vuelvan a aparecer como pendientes en
+    el próximo ciclo. Devuelve la cantidad de archivos encontrados y
+    procesados."""
     log = logging.getLogger("factura_odoo")
-    try:
-        pendientes: List[ArchivoDrive] = drive.listar_pdfs(carpeta_drive_id)
-    except DriveError as e:
-        log.error("No se pudo listar la carpeta de Drive: %s", e)
-        return 0
+    carpeta_a_procesar_id = drive.ruta_subcarpeta(carpeta_drive_id, CARPETA_DRIVE_A_PROCESAR)
 
-    for archivo in pendientes:
+    pendientes: List[Tuple[ArchivoDrive, str, str]] = []
+    for subcarpeta in SUBCARPETAS_ORIGEN_DRIVE:
+        carpeta_origen_id = drive.ruta_subcarpeta(carpeta_a_procesar_id, subcarpeta)
+        try:
+            archivos = drive.listar_pdfs(carpeta_origen_id)
+        except DriveError as e:
+            log.error("No se pudo listar la carpeta de Drive '%s/%s': %s", CARPETA_DRIVE_A_PROCESAR, subcarpeta, e)
+            continue
+        pendientes.extend((archivo, carpeta_origen_id, subcarpeta) for archivo in archivos)
+
+    for archivo, carpeta_origen_id, origen in pendientes:
         carpeta_entrada.mkdir(parents=True, exist_ok=True)
         ruta_local = _nombre_local_disponible(carpeta_entrada, archivo.nombre)
         try:
@@ -326,7 +349,7 @@ def procesar_lote_drive(
             continue
 
         log.info("--- Descargado de Drive, procesando: %s ---", archivo.nombre)
-        resultado = procesar_un_archivo(ruta_local, config, odoo, archivo_auditoria)
+        resultado = procesar_un_archivo(ruta_local, config, odoo, archivo_auditoria, origen=origen)
 
         try:
             if resultado.resultado == "error":
@@ -335,7 +358,7 @@ def procesar_lote_drive(
                 carpeta_destino_id = drive.ruta_subcarpeta(
                     carpeta_drive_id, "procesadas", resultado.subcarpeta_procesadas or "sin_fecha"
                 )
-            drive.mover(archivo.id, carpeta_drive_id, carpeta_destino_id, nuevo_nombre=resultado.nombre_archivo)
+            drive.mover(archivo.id, carpeta_origen_id, carpeta_destino_id, nuevo_nombre=resultado.nombre_archivo)
         except DriveError as e:
             log.warning(
                 "'%s' se procesó (%s) pero no se pudo archivar dentro de Drive: %s. "

@@ -137,13 +137,18 @@ necesita que nadie inicie sesión ni hay tokens que renovar a mano.
 4. Copiá el email de la cuenta de servicio (termina en
    `...iam.gserviceaccount.com`; está en la lista de cuentas de servicio
    y también dentro del JSON, campo `client_email`).
-5. En Google Drive, creá (o abrí) la carpeta donde la empresa va a dejar
-   las facturas de proveedor, click derecho → **Compartir**, y agregá ese
-   email con permiso de **Editor** (no alcanza con "Lector": el proceso
-   necesita mover los PDFs a las subcarpetas "procesadas"/"con_errores"
-   una vez que los procesa).
+5. En Google Drive, creá (o abrí) la carpeta raíz donde la empresa va a
+   dejar las facturas de proveedor (ej. "FACTURA PROVEEDORES"), click
+   derecho → **Compartir**, y agregá ese email con permiso de **Editor**
+   (no alcanza con "Lector": el proceso necesita mover los PDFs a las
+   subcarpetas "procesadas"/"con_errores" una vez que los procesa).
+   Dentro de esa carpeta raíz, creá la subcarpeta **"a procesar"**, y
+   dentro de "a procesar" las subcarpetas **"ML"**, **"TC"** y **"OTRO"**:
+   ahí es donde hay que dejar los PDFs pendientes (separados según su
+   origen).
 6. El **ID de la carpeta** es la parte final de su URL en el navegador:
-   `https://drive.google.com/drive/folders/`**`ESTE_ES_EL_ID`**.
+   `https://drive.google.com/drive/folders/`**`ESTE_ES_EL_ID`** — usá el
+   ID de la carpeta **raíz** (no el de "a procesar").
 7. Completá en el `.env`:
    ```
    GOOGLE_DRIVE_CREDENTIALS_FILE=credentials/google_drive.json
@@ -154,8 +159,9 @@ necesita que nadie inicie sesión ni hay tokens que renovar a mano.
 
 En cada ciclo (`--continuo`) o corrida, el proceso:
 
-1. Lista los PDFs que están **directamente** dentro de la carpeta de
-   Drive (no mira subcarpetas — las de "procesadas"/"con_errores" las usa
+1. Lista los PDFs que están dentro de **"a procesar/ML"**,
+   **"a procesar/TC"** y **"a procesar/OTRO"** (no mira la raíz
+   directamente, ni las subcarpetas "procesadas"/"con_errores", que usa
    como destino, no como origen).
 2. Descarga cada uno a `CARPETA_ENTRADA` (carpeta de staging local; ya no
    hace falta que nadie copie archivos ahí a mano).
@@ -299,11 +305,12 @@ contenedor.
   contenedor se reinicia), ese PDF queda en `CARPETA_ENTRADA` tal cual
   estaba — no hay estado a medio escribir — y se vuelve a intentar solo en
   el próximo ciclo.
-- **Google Drive**: el proceso solo mira PDFs que estén directamente
-  dentro de la carpeta configurada (no busca en subcarpetas). El permiso
-  compartido con la cuenta de servicio tiene que ser "Editor": con solo
-  "Lector" puede leer los PDFs pero no va a poder archivarlos en
-  `procesadas/`/`con_errores/` dentro de Drive.
+- **Google Drive**: el proceso solo mira PDFs que estén dentro de
+  `a procesar/ML`, `a procesar/TC` y `a procesar/OTRO` (no busca en la
+  raíz ni en otras subcarpetas). El permiso compartido con la cuenta de
+  servicio tiene que ser "Editor": con solo "Lector" puede leer los PDFs
+  pero no va a poder archivarlos en `procesadas/`/`con_errores/` dentro de
+  Drive.
 - **Conversión USD → ARS**: solo se convierten facturas en dólares
   (`USD`); otras monedas extranjeras (EUR, etc.), si aparecieran, se
   siguen cargando tal cual, sin conversión automática. Requiere que el

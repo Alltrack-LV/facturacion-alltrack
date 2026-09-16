@@ -7,6 +7,11 @@ en Drive tiene que estar compartida con el email de esa cuenta de
 servicio, con permiso de "Editor" — no solo lectura, porque además de
 descargar los PDFs este cliente los mueve a subcarpetas "procesadas" /
 "con_errores" dentro de la misma carpeta de Drive una vez procesados.
+
+Los PDFs pendientes se leen de las subcarpetas "a procesar/ML",
+"a procesar/TC" y "a procesar/OTRO" dentro de la carpeta raíz (ver
+CARPETA_DRIVE_A_PROCESAR y SUBCARPETAS_ORIGEN_DRIVE en
+procesar_facturas.py), no de la raíz directamente.
 """
 from __future__ import annotations
 
