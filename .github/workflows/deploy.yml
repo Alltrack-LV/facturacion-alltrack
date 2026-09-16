@@ -15,7 +15,7 @@ jobs:
           username: alltrack
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
-            cd /home/alltrack/facturacion
+            cd /home/alltrack/administracion/proveedores/fc_to_odoo
             git pull origin master
             venv/bin/pip install -r requirements.txt --quiet
             echo "Deploy completado: $(date)"
