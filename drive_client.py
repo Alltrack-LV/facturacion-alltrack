@@ -5,13 +5,15 @@ compartida de la empresa.
 Autenticación: cuenta de servicio (service account). La carpeta de origen
 en Drive tiene que estar compartida con el email de esa cuenta de
 servicio, con permiso de "Editor" — no solo lectura, porque además de
-descargar los PDFs este cliente los mueve a subcarpetas "procesadas" /
-"con_errores" dentro de la misma carpeta de Drive una vez procesados.
+descargar los PDFs/imágenes este cliente los mueve a subcarpetas
+"procesadas" / "con_errores" dentro de la misma carpeta de Drive una vez
+procesados.
 
-Los PDFs pendientes se leen de las subcarpetas "a procesar/ML",
-"a procesar/TC" y "a procesar/OTRO" dentro de la carpeta raíz (ver
-CARPETA_DRIVE_A_PROCESAR y SUBCARPETAS_ORIGEN_DRIVE en
-procesar_facturas.py), no de la raíz directamente.
+Las facturas pendientes (PDF o imagen: ver formatos_factura.py) se leen
+de las subcarpetas "a procesar/ML", "a procesar/TC" y "a procesar/OTRO"
+dentro de la carpeta raíz (ver CARPETA_DRIVE_A_PROCESAR y
+SUBCARPETAS_ORIGEN_DRIVE en procesar_facturas.py), no de la raíz
+directamente.
 """
 from __future__ import annotations
 
@@ -24,6 +26,8 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaIoBaseDownload
+
+from formatos_factura import MIMETYPE_POR_EXTENSION
 
 logger = logging.getLogger("factura_odoo.drive_client")
 
@@ -64,11 +68,13 @@ class DriveClient:
     # ------------------------------------------------------------------ #
     # Listado / descarga
     # ------------------------------------------------------------------ #
-    def listar_pdfs(self, carpeta_id: str) -> List[ArchivoDrive]:
-        """PDFs directamente dentro de `carpeta_id` (no busca en subcarpetas:
-        las subcarpetas son las de 'procesadas'/'con_errores' que arma este
-        mismo cliente, no hay que barrerlas de vuelta)."""
-        query = f"'{carpeta_id}' in parents and mimeType='application/pdf' and trashed=false"
+    def listar_facturas(self, carpeta_id: str) -> List[ArchivoDrive]:
+        """PDFs e imágenes (jpg/png/webp/gif) directamente dentro de
+        `carpeta_id` (no busca en subcarpetas: las subcarpetas son las de
+        'procesadas'/'con_errores' que arma este mismo cliente, no hay que
+        barrerlas de vuelta)."""
+        mimetypes = " or ".join(f"mimeType='{m}'" for m in sorted(set(MIMETYPE_POR_EXTENSION.values())))
+        query = f"'{carpeta_id}' in parents and ({mimetypes}) and trashed=false"
         archivos: List[ArchivoDrive] = []
         page_token = None
         try:

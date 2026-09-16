@@ -1,6 +1,6 @@
 """
 Cliente Odoo (XML-RPC) para cargar facturas de proveedor a partir de los
-datos extraídos de un PDF.
+datos extraídos de un PDF o imagen.
 
 La factura siempre se crea en estado "borrador" (draft) — nunca se
 publica/valida automáticamente. La idea es ahorrar la carga manual de
@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from config import Config
+from formatos_factura import mimetype_de
 from schema import DatosFactura
 
 logger = logging.getLogger("factura_odoo.odoo_client")
@@ -366,12 +367,13 @@ class OdooClient:
         return resultados[0] if resultados else None
 
     # ------------------------------------------------------------------ #
-    # Adjunto del PDF original
+    # Adjunto del PDF/imagen original
     # ------------------------------------------------------------------ #
-    def adjuntar_pdf(self, invoice_id: int, ruta_pdf: Path, nombre_archivo: str) -> None:
-        """Adjunta el PDF original de la factura al account.move creado, y
-        lo marca como adjunto principal (para que Odoo lo muestre en el
-        visor de PDF de la factura, no solo en la lista de adjuntos)."""
+    def adjuntar_archivo(self, invoice_id: int, ruta_pdf: Path, nombre_archivo: str) -> None:
+        """Adjunta el PDF/imagen original de la factura al account.move
+        creado, y lo marca como adjunto principal (para que Odoo lo
+        muestre en el visor de la factura, no solo en la lista de
+        adjuntos)."""
         try:
             contenido = ruta_pdf.read_bytes()
         except OSError as e:
@@ -388,11 +390,11 @@ class OdooClient:
                     "res_id": invoice_id,
                     "type": "binary",
                     "datas": base64.b64encode(contenido).decode("ascii"),
-                    "mimetype": "application/pdf",
+                    "mimetype": mimetype_de(nombre_archivo) or "application/octet-stream",
                 },
             )
         except OdooError as e:
-            logger.warning("No se pudo adjuntar el PDF de la factura id=%s en Odoo: %s", invoice_id, e)
+            logger.warning("No se pudo adjuntar el archivo de la factura id=%s en Odoo: %s", invoice_id, e)
             return
 
         if self._campo_existe("account.move", "message_main_attachment_id"):
@@ -401,7 +403,7 @@ class OdooClient:
             except OdooError:
                 pass  # no es crítico: el archivo ya quedó adjunto de todos modos
 
-        logger.info("PDF adjuntado a la factura id=%s (attachment id=%s)", invoice_id, attachment_id)
+        logger.info("Archivo adjuntado a la factura id=%s (attachment id=%s)", invoice_id, attachment_id)
 
     # ------------------------------------------------------------------ #
     # Localización argentina (best-effort)
@@ -602,7 +604,7 @@ class OdooClient:
         invoice_id = self._execute("account.move", "create", valores_factura)
         logger.info("Factura creada en borrador: id=%s (%s)", invoice_id, referencia or nombre_archivo)
 
-        self.adjuntar_pdf(invoice_id, ruta_pdf, nombre_archivo)
+        self.adjuntar_archivo(invoice_id, ruta_pdf, nombre_archivo)
 
         return ResultadoCarga(
             invoice_id=invoice_id,

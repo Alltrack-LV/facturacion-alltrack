@@ -1,8 +1,9 @@
 # Carga automática de facturas de proveedor a Odoo
 
-Script que lee facturas de proveedor en PDF (con cualquier diseño/formato,
-ya sean digitales o escaneadas), interpreta su contenido con IA (Claude) y
-las carga en Odoo como **facturas en borrador**, vía la API de Odoo.
+Script que lee facturas de proveedor en PDF o imagen (foto/escaneo: jpg,
+png, webp, gif — con cualquier diseño/formato, ya sean digitales o
+escaneadas), interpreta su contenido con IA (Claude) y las carga en Odoo
+como **facturas en borrador**, vía la API de Odoo.
 
 El objetivo es ahorrar el tipeo manual de cada factura. La revisión y
 confirmación contable la sigue haciendo una persona en Odoo — el script
@@ -10,15 +11,15 @@ nunca valida/publica una factura automáticamente.
 
 ## Qué hace, paso a paso
 
-1. Toma los PDFs de facturas de proveedor pendientes en **Google Drive**
-   (carpeta compartida de la empresa, si `GOOGLE_DRIVE_FOLDER_ID` está
-   configurado), o si no de la carpeta de entrada local configurada
+1. Toma los PDFs/imágenes de facturas de proveedor pendientes en **Google
+   Drive** (carpeta compartida de la empresa, si `GOOGLE_DRIVE_FOLDER_ID`
+   está configurado), o si no de la carpeta de entrada local configurada
    (`CARPETA_ENTRADA`) — o de un archivo/carpeta puntual si se le pasa por
    línea de comandos, para pruebas manuales.
-2. Le manda el PDF completo a Claude (API de Anthropic), que lo lee —
-   texto o imagen escaneada, no importa el formato del proveedor — y
-   devuelve los datos estructurados: proveedor, CUIT, tipo de comprobante,
-   fecha, items, IVA desglosado, CAE, totales, etc.
+2. Le manda el archivo completo a Claude (API de Anthropic), que lo lee —
+   PDF, texto o imagen escaneada/fotografiada, no importa el formato del
+   proveedor — y devuelve los datos estructurados: proveedor, CUIT, tipo
+   de comprobante, fecha, items, IVA desglosado, CAE, totales, etc.
 3. **Si la factura está en dólares (USD)**, convierte todos los importes a
    pesos argentinos usando la cotización de referencia oficial del BCRA
    (Comunicación A 3500) de la fecha de emisión, y la carga en Odoo ya
@@ -32,18 +33,19 @@ nunca valida/publica una factura automáticamente.
 7. Crea la factura (`account.move`, tipo "factura de proveedor") **en
    estado borrador**, con todas las líneas, impuestos y una nota con el
    detalle de CAE / observaciones / advertencias de la extracción.
-8. Adjunta el PDF original de la factura a ese `account.move` en Odoo (se
-   ve tanto en la lista de adjuntos como en el visor de PDF de la
+8. Adjunta el PDF/imagen original de la factura a ese `account.move` en
+   Odoo (se ve tanto en la lista de adjuntos como en el visor de la
    factura), para no tener que ir a buscarlo aparte a la hora de revisarla.
-9. Mueve el PDF ya procesado, y lo renombra a `AAAA-MM-DD - RAZON SOCIAL -
-   CUIT.pdf` (fecha de emisión, proveedor y CUIT tal como los leyó la IA):
+9. Mueve el archivo ya procesado, y lo renombra a `AAAA-MM-DD - RAZON
+   SOCIAL - CUIT` + su extensión original (fecha de emisión, proveedor y
+   CUIT tal como los leyó la IA):
    - Si se cargó bien (o era un duplicado): a
      `CARPETA_PROCESADAS/AAAA-MM/`, usando el año y mes de la **fecha de
      emisión** de la factura (o a `.../sin_fecha/` si no se pudo extraer
      una fecha válida).
    - Si falló: a `CARPETA_ERRORES/`, sin subcarpetas, para revisarlo a
-     mano. Si la extracción no llegó a leer nada (ej. PDF corrupto), se
-     conserva el nombre original en vez de inventar uno.
+     mano. Si la extracción no llegó a leer nada (ej. archivo corrupto),
+     se conserva el nombre original en vez de inventar uno.
 10. Deja un registro CSV de auditoría (`logs/auditoria_*.csv`) con el
     resultado de cada archivo procesado (nombre original y nombre final).
 
@@ -93,10 +95,11 @@ pruebas): en ese caso Google Drive se ignora, aunque esté configurado.
 
 ```bash
 python procesar_facturas.py "/ruta/a/factura.pdf"
+python procesar_facturas.py "/ruta/a/foto_factura.jpg"
 python procesar_facturas.py "/ruta/a/carpeta_de_facturas/"
 ```
 
-En todos los casos, cada PDF procesado se mueve automáticamente a
+En todos los casos, cada archivo procesado se mueve automáticamente a
 `CARPETA_PROCESADAS/AAAA-MM/` (según la fecha de emisión) o a
 `CARPETA_ERRORES/` si falló — no hace falta ningún flag adicional. Si el
 origen fue Google Drive, el mismo movimiento se replica DENTRO de Drive
@@ -117,7 +120,7 @@ Al terminar, revisá:
 
 El proceso puede tomar las facturas directamente de una carpeta de
 Google Drive compartida de la empresa, en vez de (o hasta que alguien
-copie un PDF a) una carpeta local. Se conecta con una **cuenta de
+copie un archivo a) una carpeta local. Se conecta con una **cuenta de
 servicio** de Google (no con el login de una persona), así que no
 necesita que nadie inicie sesión ni hay tokens que renovar a mano.
 
@@ -140,12 +143,12 @@ necesita que nadie inicie sesión ni hay tokens que renovar a mano.
 5. En Google Drive, creá (o abrí) la carpeta raíz donde la empresa va a
    dejar las facturas de proveedor (ej. "FACTURA PROVEEDORES"), click
    derecho → **Compartir**, y agregá ese email con permiso de **Editor**
-   (no alcanza con "Lector": el proceso necesita mover los PDFs a las
+   (no alcanza con "Lector": el proceso necesita mover los archivos a las
    subcarpetas "procesadas"/"con_errores" una vez que los procesa).
    Dentro de esa carpeta raíz, creá la subcarpeta **"a procesar"**, y
    dentro de "a procesar" las subcarpetas **"ML"**, **"TC"** y **"OTRO"**:
-   ahí es donde hay que dejar los PDFs pendientes (separados según su
-   origen).
+   ahí es donde hay que dejar los PDFs/imágenes pendientes (separados
+   según su origen).
 6. El **ID de la carpeta** es la parte final de su URL en el navegador:
    `https://drive.google.com/drive/folders/`**`ESTE_ES_EL_ID`** — usá el
    ID de la carpeta **raíz** (no el de "a procesar").
@@ -159,25 +162,25 @@ necesita que nadie inicie sesión ni hay tokens que renovar a mano.
 
 En cada ciclo (`--continuo`) o corrida, el proceso:
 
-1. Lista los PDFs que están dentro de **"a procesar/ML"**,
+1. Lista los PDFs/imágenes que están dentro de **"a procesar/ML"**,
    **"a procesar/TC"** y **"a procesar/OTRO"** (no mira la raíz
    directamente, ni las subcarpetas "procesadas"/"con_errores", que usa
    como destino, no como origen).
 2. Descarga cada uno a `CARPETA_ENTRADA` (carpeta de staging local; ya no
    hace falta que nadie copie archivos ahí a mano).
 3. Lo procesa exactamente igual que en modo local (extracción con IA,
-   carga a Odoo, adjunto del PDF, movimiento local a
+   carga a Odoo, adjunto del archivo, movimiento local a
    `CARPETA_PROCESADAS`/`CARPETA_ERRORES`).
 4. Además, lo mueve y renombra DENTRO de Drive (mismo nombre
-   `AAAA-MM-DD - RAZON SOCIAL - CUIT.pdf` que usa localmente) a
-   `procesadas/AAAA-MM/` o `con_errores/` (subcarpetas que crea solo la
-   primera vez), para que no vuelva a aparecer como pendiente en el
+   `AAAA-MM-DD - RAZON SOCIAL - CUIT` + extensión original que usa
+   localmente) a `procesadas/AAAA-MM/` o `con_errores/` (subcarpetas que
+   crea solo la primera vez), para que no vuelva a aparecer como pendiente en el
    próximo ciclo. Cualquiera que mire la carpeta compartida en Drive va a
    ver el mismo ordenamiento y los mismos nombres que quedan localmente en
    el servidor.
 
 Si el archivado dentro de Drive falla por algún motivo puntual (ej. un
-corte de red), el PDF se vuelve a descargar en el próximo ciclo — no hay
+corte de red), el archivo se vuelve a descargar en el próximo ciclo — no hay
 riesgo de duplicar la factura en Odoo (la detección de duplicados de
 proveedor + número + fecha ya cubre ese caso), solo se reintenta mover el
 archivo en Drive.
@@ -250,7 +253,7 @@ docker compose down                # detener (manda SIGTERM, apagado prolijo)
 
 Las carpetas `entrada/`, `procesadas/`, `con_errores/`, `logs/` y
 `credentials/` quedan mapeadas como volúmenes al mismo path relativo en
-el host (ver `docker-compose.yml`), así que los PDFs, los logs y la
+el host (ver `docker-compose.yml`), así que los archivos, los logs y la
 credencial de Google Drive son visibles/editables desde afuera del
 contenedor sin tener que entrar a él. Si estás usando Google Drive como
 origen (recomendado en producción), el JSON de la cuenta de servicio va
@@ -276,13 +279,13 @@ contenedor.
 - **Duplicados**: se detectan por proveedor + número de comprobante
   (`punto de venta-número`) + fecha de emisión, todo a la vez. Si volvés a
   correr el script sobre la misma factura (o el mismo proveedor manda el
-  mismo PDF dos veces), no crea una segunda — la marca como "duplicada" en
-  el CSV de auditoría y la mueve igual a `CARPETA_PROCESADAS/AAAA-MM/`. Si
-  la factura extraída no trae fecha de emisión legible, el chequeo cae a
-  solo proveedor + número (para no dejar de detectar el duplicado, aunque
-  sea con menos precisión).
-- **PDF adjunto en Odoo**: cada factura creada lleva adjunto el PDF
-  original, tanto en la lista de adjuntos como en el visor de PDF de la
+  mismo archivo dos veces), no crea una segunda — la marca como
+  "duplicada" en el CSV de auditoría y la mueve igual a
+  `CARPETA_PROCESADAS/AAAA-MM/`. Si la factura extraída no trae fecha de
+  emisión legible, el chequeo cae a solo proveedor + número (para no dejar
+  de detectar el duplicado, aunque sea con menos precisión).
+- **PDF/imagen adjunto en Odoo**: cada factura creada lleva adjunto el
+  archivo original, tanto en la lista de adjuntos como en el visor de la
   factura (`message_main_attachment_id`, si tu versión de Odoo lo soporta).
   En una factura marcada como "duplicada" no se vuelve a adjuntar nada
   (se asume que la que ya está en Odoo lo tiene).
@@ -294,23 +297,27 @@ contenedor.
   advertencia — tanto en el CSV de auditoría como en la nota interna de la
   factura en Odoo — en vez de inventar un valor.
 - **Movimiento y renombrado de archivos**: el script siempre mueve cada
-  PDF que procesa (nunca queda en la carpeta de entrada), y lo renombra a
-  `AAAA-MM-DD - RAZON SOCIAL - CUIT.pdf`. Si el proveedor o el CUIT no se
+  archivo que procesa (nunca queda en la carpeta de entrada), y lo
+  renombra a `AAAA-MM-DD - RAZON SOCIAL - CUIT` conservando su extensión
+  original (`.pdf`, `.jpg`, etc.). Si el proveedor o el CUIT no se
   pudieron leer, esa parte del nombre queda como `SIN-CUIT`; si no se leyó
   la fecha, como `SIN-FECHA`. Si dos facturas terminan con el mismo
   nombre final (ej. dos facturas del mismo proveedor el mismo día), no se
   pisan: se agrega un sufijo numérico al segundo archivo. El separador es
   " - " (no "|"): "|" es inválido en nombres de archivo de Windows.
 - **Modo continuo**: si el proceso se cae a mitad de un archivo (ej. el
-  contenedor se reinicia), ese PDF queda en `CARPETA_ENTRADA` tal cual
+  contenedor se reinicia), ese archivo queda en `CARPETA_ENTRADA` tal cual
   estaba — no hay estado a medio escribir — y se vuelve a intentar solo en
   el próximo ciclo.
-- **Google Drive**: el proceso solo mira PDFs que estén dentro de
+- **Google Drive**: el proceso solo mira PDFs/imágenes que estén dentro de
   `a procesar/ML`, `a procesar/TC` y `a procesar/OTRO` (no busca en la
   raíz ni en otras subcarpetas). El permiso compartido con la cuenta de
-  servicio tiene que ser "Editor": con solo "Lector" puede leer los PDFs
-  pero no va a poder archivarlos en `procesadas/`/`con_errores/` dentro de
-  Drive.
+  servicio tiene que ser "Editor": con solo "Lector" puede leer los
+  archivos pero no va a poder archivarlos en
+  `procesadas/`/`con_errores/` dentro de Drive.
+- **Formatos soportados**: PDF, JPG/JPEG, PNG, WEBP y GIF (ver
+  `formatos_factura.py`). Cualquier otro tipo de archivo dentro de las
+  carpetas de origen se ignora (no se lista como pendiente).
 - **Conversión USD → ARS**: solo se convierten facturas en dólares
   (`USD`); otras monedas extranjeras (EUR, etc.), si aparecieran, se
   siguen cargando tal cual, sin conversión automática. Requiere que el
@@ -324,6 +331,7 @@ factura_odoo/
 ├── extractor.py           # lectura de la factura con Claude -> JSON
 ├── odoo_client.py         # conexión y carga a Odoo (XML-RPC)
 ├── drive_client.py          # descarga/archivado en la carpeta de Google Drive
+├── formatos_factura.py        # extensiones PDF/imagen soportadas y su mimetype
 ├── moneda.py                  # conversión de facturas en USD a ARS
 ├── cotizacion_bcra.py           # cliente de la API del BCRA (cotización oficial)
 ├── schema.py                     # esquema de datos de una factura (pydantic)

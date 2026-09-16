@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """
-Procesa facturas de proveedor en PDF y las carga a Odoo como facturas en
-borrador, usando IA (Claude) para interpretar el contenido de cada
-factura sin importar el formato del proveedor.
+Procesa facturas de proveedor en PDF o imagen (foto/escaneo: jpg, png,
+webp, gif) y las carga a Odoo como facturas en borrador, usando IA
+(Claude) para interpretar el contenido de cada factura sin importar el
+formato del proveedor.
 
 Uso:
     python procesar_facturas.py
     python procesar_facturas.py factura.pdf
+    python procesar_facturas.py foto_factura.jpg
     python procesar_facturas.py carpeta_con_facturas/
     python procesar_facturas.py --continuo
 
 Sin argumentos, el origen de las facturas es (en este orden):
     1. Google Drive, si GOOGLE_DRIVE_FOLDER_ID está configurado en el .env
-       (se leen los PDFs pendientes de las subcarpetas "a procesar/ML",
+       (se leen los PDFs/imágenes pendientes de las subcarpetas "a procesar/ML",
        "a procesar/TC" y "a procesar/OTRO" dentro de la carpeta raíz, se
        descarga cada uno a CARPETA_ENTRADA antes de procesarlo, y después
        se archiva DENTRO de Drive en procesadas/AAAA-MM o con_errores -sin
@@ -26,8 +28,8 @@ corriendo, revisando el origen configurado cada INTERVALO_SEGUNDOS (o
 --intervalo) hasta recibir SIGTERM/SIGINT. Pensado para ser el proceso
 principal de un contenedor Docker con restart automático.
 
-Cada PDF procesado se mueve automáticamente (localmente, y también dentro
-de Drive si el origen fue Drive):
+Cada archivo procesado se mueve automáticamente (localmente, y también
+dentro de Drive si el origen fue Drive):
     - Si se cargó bien (o era un duplicado): a CARPETA_PROCESADAS/AAAA-MM/,
       usando el año y mes de la fecha de emisión de la factura.
     - Si falló: a CARPETA_ERRORES/, sin subcarpetas.
@@ -58,6 +60,7 @@ from typing import Callable, List, Optional, Tuple
 from config import Config
 from drive_client import ArchivoDrive, DriveClient, DriveError
 from extractor import extraer_datos_factura
+from formatos_factura import EXTENSIONES_SOPORTADAS
 from moneda import convertir_a_pesos_si_corresponde
 from odoo_client import OdooClient, OdooError
 from schema import DatosFactura
@@ -101,11 +104,16 @@ def configurar_logging(verbose: bool) -> None:
     )
 
 
-def listar_pdfs(ruta: Path) -> List[Path]:
+def listar_facturas(ruta: Path) -> List[Path]:
+    """PDFs e imágenes (ver EXTENSIONES_SOPORTADAS) directamente dentro de
+    `ruta` si es una carpeta; si es un archivo puntual se devuelve tal
+    cual, sin filtrar por extensión (se asume elegido a propósito)."""
     if ruta.is_file():
         return [ruta]
     if ruta.is_dir():
-        return sorted(p for p in ruta.glob("*.pdf") if p.is_file())
+        return sorted(
+            p for p in ruta.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES_SOPORTADAS
+        )
     raise FileNotFoundError(f"No existe el archivo o carpeta: {ruta}")
 
 
@@ -129,22 +137,25 @@ def _sanear_para_nombre_archivo(texto: str, largo_maximo: int = 100) -> str:
     return texto[:largo_maximo].strip(" .") or "SIN-DATO"
 
 
-def nombre_destino_pdf(datos: Optional[DatosFactura], nombre_original: str) -> str:
-    """Nombre con el que se archiva el PDF ya procesado: 'AAAA-MM-DD -
-    RAZON SOCIAL - CUIT.pdf'. Si no hay datos (ej. falló la extracción
-    antes de poder leer nada), se conserva el nombre original.
+def nombre_destino_archivo(datos: Optional[DatosFactura], nombre_original: str) -> str:
+    """Nombre con el que se archiva el PDF/imagen ya procesado: 'AAAA-MM-DD
+    - RAZON SOCIAL - CUIT' + la extensión original (.pdf, .jpg, etc.). Si
+    no hay datos (ej. falló la extracción antes de poder leer nada), se
+    conserva el nombre original.
 
     Se usa " - " como separador (no "|"): "|" es un carácter inválido para
-    nombres de archivo en Windows, y estos PDFs pueden terminar viéndose
-    desde una PC Windows (Drive sincronizado, un recurso de red, etc.)."""
+    nombres de archivo en Windows, y estos archivos pueden terminar
+    viéndose desde una PC Windows (Drive sincronizado, un recurso de red,
+    etc.)."""
     if datos is None or not datos.proveedor_razon_social:
         return nombre_original
 
     fecha = datos.fecha_emision if (datos.fecha_emision and _RE_FECHA_ISO_COMPLETA.match(datos.fecha_emision)) else "SIN-FECHA"
     razon_social = _sanear_para_nombre_archivo(datos.proveedor_razon_social)
     cuit = _sanear_para_nombre_archivo(datos.proveedor_cuit) if datos.proveedor_cuit else "SIN-CUIT"
+    extension = Path(nombre_original).suffix or ".pdf"
 
-    return f"{fecha} - {razon_social} - {cuit}.pdf"
+    return f"{fecha} - {razon_social} - {cuit}{extension}"
 
 
 def mover_archivo(
@@ -183,7 +194,7 @@ class ResultadoProceso:
     # Subcarpeta AAAA-MM (o "sin_fecha") usada para archivar el PDF cuando
     # resultado != "error". None si dio error (se archiva sin subcarpeta).
     subcarpeta_procesadas: Optional[str] = None
-    # Nombre final con el que quedó archivado el PDF (ver nombre_destino_pdf).
+    # Nombre final con el que quedó archivado (ver nombre_destino_archivo).
     nombre_archivo: str = ""
     # Ruta real donde quedó el PDF localmente (CARPETA_PROCESADAS o
     # CARPETA_ERRORES) si el movimiento local se pudo hacer. None si el
@@ -194,7 +205,7 @@ class ResultadoProceso:
 def procesar_un_archivo(
     ruta_pdf: Path, config: Config, odoo: OdooClient, archivo_auditoria: Path, origen: Optional[str] = None
 ) -> ResultadoProceso:
-    """`origen` es la subcarpeta de Drive de la que vino el PDF ("ML" /
+    """`origen` es la subcarpeta de Drive de la que vino el archivo ("ML" /
     "TC" / "OTRO", ver SUBCARPETAS_ORIGEN_DRIVE), o None en modo local
     (carpeta/archivo pasado por línea de comandos, sin esa distinción).
     Se usa para completar el campo "Origen/Forma de Pago" en Odoo."""
@@ -254,7 +265,7 @@ def procesar_un_archivo(
                 )
 
         subcarpeta_procesadas = mes_destino(datos)
-        nombre_archivo_final = nombre_destino_pdf(datos, ruta_pdf.name)
+        nombre_archivo_final = nombre_destino_archivo(datos, ruta_pdf.name)
         fila_auditoria["archivo_destino"] = nombre_archivo_final
         try:
             ruta_local_final = mover_archivo(
@@ -269,8 +280,8 @@ def procesar_un_archivo(
         fila_auditoria.update({"resultado": "error", "error": str(e)})
         # Si la extracción llegó a completarse (el error fue después, ej. al
         # cargar en Odoo), igual tenemos "datos" y podemos armar el nombre
-        # descriptivo. Si no, nombre_destino_pdf devuelve el nombre original.
-        nombre_archivo_final = nombre_destino_pdf(datos, ruta_pdf.name)
+        # descriptivo. Si no, nombre_destino_archivo devuelve el nombre original.
+        nombre_archivo_final = nombre_destino_archivo(datos, ruta_pdf.name)
         fila_auditoria["archivo_destino"] = nombre_archivo_final
         try:
             ruta_local_final = mover_archivo(ruta_pdf, config.carpeta_errores, nombre_destino=nombre_archivo_final)
@@ -289,14 +300,15 @@ def procesar_un_archivo(
 
 
 def procesar_lote(ruta: Path, config: Config, odoo: OdooClient, archivo_auditoria: Path) -> int:
-    """Procesa todos los PDFs disponibles en `ruta` en este momento (una
-    pasada). Devuelve la cantidad de archivos encontrados y procesados."""
+    """Procesa todos los PDFs/imágenes disponibles en `ruta` en este
+    momento (una pasada). Devuelve la cantidad de archivos encontrados y
+    procesados."""
     log = logging.getLogger("factura_odoo")
-    pdfs = listar_pdfs(ruta)
-    for ruta_pdf in pdfs:
-        log.info("--- Procesando %s ---", ruta_pdf.name)
-        procesar_un_archivo(ruta_pdf, config, odoo, archivo_auditoria)
-    return len(pdfs)
+    archivos = listar_facturas(ruta)
+    for ruta_archivo in archivos:
+        log.info("--- Procesando %s ---", ruta_archivo.name)
+        procesar_un_archivo(ruta_archivo, config, odoo, archivo_auditoria)
+    return len(archivos)
 
 
 def _nombre_local_disponible(carpeta_local: Path, nombre: str) -> Path:
@@ -319,7 +331,7 @@ def procesar_lote_drive(
     odoo: OdooClient,
     archivo_auditoria: Path,
 ) -> int:
-    """Descarga a `carpeta_entrada` los PDFs pendientes en Drive (los que
+    """Descarga a `carpeta_entrada` los PDFs/imágenes pendientes en Drive (los que
     están dentro de "a procesar/ML", "a procesar/TC" y "a procesar/OTRO",
     dentro de la carpeta raíz), los procesa igual que en modo local, y
     además los archiva DENTRO de Drive (procesadas/AAAA-MM o con_errores,
@@ -333,7 +345,7 @@ def procesar_lote_drive(
     for subcarpeta in SUBCARPETAS_ORIGEN_DRIVE:
         carpeta_origen_id = drive.ruta_subcarpeta(carpeta_a_procesar_id, subcarpeta)
         try:
-            archivos = drive.listar_pdfs(carpeta_origen_id)
+            archivos = drive.listar_facturas(carpeta_origen_id)
         except DriveError as e:
             log.error("No se pudo listar la carpeta de Drive '%s/%s': %s", CARPETA_DRIVE_A_PROCESAR, subcarpeta, e)
             continue
@@ -401,7 +413,7 @@ def ejecutar_continuo(ejecutar_ciclo: Callable[[], int], descripcion_origen: str
     """Loop infinito: llama a `ejecutar_ciclo()` cada `intervalo` segundos,
     hasta recibir SIGTERM/SIGINT (ej. `docker stop`). `ejecutar_ciclo` es
     agnóstico del origen (carpeta local o Google Drive) y devuelve la
-    cantidad de PDFs procesados en esa pasada."""
+    cantidad de archivos procesados en esa pasada."""
     log = logging.getLogger("factura_odoo")
     detener = threading.Event()
     _instalar_manejador_apagado(detener, log)
@@ -439,7 +451,7 @@ def main() -> int:
         nargs="?",
         default=None,
         help=(
-            "Archivo PDF o carpeta LOCAL con PDFs de facturas. Si se pasa, tiene prioridad y se "
+            "Archivo (PDF o imagen) o carpeta LOCAL con facturas. Si se pasa, tiene prioridad y se "
             "ignora Google Drive aunque esté configurado. Si se omite, se usa Google Drive "
             "(GOOGLE_DRIVE_FOLDER_ID) si está configurado, o si no CARPETA_ENTRADA del .env."
         ),
@@ -515,7 +527,7 @@ def main() -> int:
         return 1
 
     if not cantidad:
-        log.warning("No se encontraron PDFs para procesar en %s", descripcion_origen)
+        log.warning("No se encontraron facturas para procesar en %s", descripcion_origen)
         return 0
 
     log.info("Listo. Detalle de auditoría en: %s", _archivo_auditoria_de_hoy())

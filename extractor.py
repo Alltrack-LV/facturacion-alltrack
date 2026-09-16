@@ -1,10 +1,11 @@
 """
-Extracción de datos de una factura en PDF usando la API de Anthropic (Claude).
+Extracción de datos de una factura en PDF o imagen (foto/escaneo) usando
+la API de Anthropic (Claude).
 
-Claude puede leer PDFs directamente (texto y también facturas escaneadas /
-fotografiadas, gracias a su capacidad de visión), así que no hace falta
-OCR ni parsers específicos por proveedor: se le manda el PDF completo y un
-prompt con el esquema exacto que tiene que devolver.
+Claude puede leer PDFs e imágenes directamente (texto y también facturas
+escaneadas/fotografiadas, gracias a su capacidad de visión), así que no
+hace falta OCR ni parsers específicos por proveedor: se le manda el
+archivo completo y un prompt con el esquema exacto que tiene que devolver.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from formatos_factura import mimetype_de
 from schema import DatosFactura
 
 logger = logging.getLogger("factura_odoo.extractor")
@@ -22,8 +24,8 @@ logger = logging.getLogger("factura_odoo.extractor")
 PROMPT_SISTEMA = """\
 Sos un asistente contable experto en leer facturas de proveedores (en particular \
 facturas argentinas con formato AFIP, pero también facturas de otros países o \
-formatos libres). Tu tarea es leer el PDF adjunto e interpretar TODO su contenido \
-con la mayor precisión posible.
+formatos libres). Tu tarea es leer el PDF o la imagen (foto o escaneo) adjunta e \
+interpretar TODO su contenido con la mayor precisión posible.
 
 Reglas importantes:
 - Devolvé ÚNICAMENTE un objeto JSON válido, sin texto antes ni después, sin \
@@ -57,8 +59,8 @@ Esquema JSON esperado (nombre_de_campo: tipo — descripción):
 """
 
 
-def _pdf_a_base64(ruta_pdf: Path) -> str:
-    with open(ruta_pdf, "rb") as f:
+def _archivo_a_base64(ruta_archivo: Path) -> str:
+    with open(ruta_archivo, "rb") as f:
         return base64.standard_b64encode(f.read()).decode("utf-8")
 
 
@@ -92,14 +94,21 @@ def extraer_datos_factura(
     max_reintentos: int = 2,
 ) -> DatosFactura:
     """
-    Envía el PDF de la factura a Claude y devuelve los datos parseados y
-    validados como DatosFactura. Lanza ValueError si, después de los
-    reintentos, la respuesta no se puede validar contra el esquema.
+    Envía el PDF o imagen de la factura a Claude y devuelve los datos
+    parseados y validados como DatosFactura. Lanza ValueError si, después
+    de los reintentos, la respuesta no se puede validar contra el esquema.
     """
     import anthropic  # import local para que el resto del módulo no dependa de tenerlo instalado
 
     cliente = anthropic.Anthropic(api_key=api_key)
-    pdf_b64 = _pdf_a_base64(ruta_pdf)
+    archivo_b64 = _archivo_a_base64(ruta_pdf)
+    media_type = mimetype_de(ruta_pdf.name)
+    if not media_type:
+        raise ValueError(f"Extensión de archivo no soportada: {ruta_pdf.name}")
+    # Claude distingue el bloque de contenido según sea un PDF ("document")
+    # o una foto/escaneo ("image"); el resto del prompt es igual para
+    # ambos casos.
+    tipo_bloque = "document" if media_type == "application/pdf" else "image"
     prompt = PROMPT_SISTEMA.format(schema_json=_esquema_para_prompt())
 
     ultimo_error = None
@@ -108,11 +117,11 @@ def extraer_datos_factura(
             "role": "user",
             "content": [
                 {
-                    "type": "document",
+                    "type": tipo_bloque,
                     "source": {
                         "type": "base64",
-                        "media_type": "application/pdf",
-                        "data": pdf_b64,
+                        "media_type": media_type,
+                        "data": archivo_b64,
                     },
                 },
                 {
