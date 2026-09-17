@@ -276,6 +276,16 @@ contenedor.
   AFIP (Factura A/B/C, ND, NC) automáticamente. Si tu configuración de
   diarios/puntos de venta AFIP es particular, revisá ese campo en las
   primeras facturas cargadas antes de confiar en el mapeo.
+- **Facturas por triplicado dentro de un mismo PDF**: si el PDF de una factura
+  trae varias copias del mismo comprobante (el clásico "Original" /
+  "Duplicado" / "Triplicado", o el mismo comprobante escaneado dos veces), se
+  le indica a Claude que extraiga los datos una sola vez a partir de la
+  primera copia, sin sumar ni duplicar ítems/importes por las copias
+  repetidas. Además, el adjunto que queda en Odoo se recorta a solo esa
+  primera copia (la "original") en vez de incluir las páginas repetidas; el
+  archivo local archivado en `CARPETA_PROCESADAS/AAAA-MM/` (o su equivalente
+  en Drive) sigue siendo el completo, con todas las copias, para no perder
+  información.
 - **Duplicados**: se detectan por proveedor + número de comprobante
   (`punto de venta-número`) + fecha de emisión, todo a la vez. Si volvés a
   correr el script sobre la misma factura (o el mismo proveedor manda el

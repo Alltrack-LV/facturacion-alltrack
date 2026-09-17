@@ -53,6 +53,19 @@ Reglas importantes:
   advertilo.
 - Nunca inventes un CUIT, CAE o número de comprobante: si no se lee con claridad, \
   dejalo en null y advertí sobre eso.
+- Si el PDF contiene varias páginas o secciones con el mismo comprobante repetido \
+  (por ejemplo el formato clásico argentino de "Original" / "Duplicado" / \
+  "Triplicado", o directamente el mismo comprobante escaneado más de una vez), \
+  NO generes una factura por cada copia ni sumes/dupliques ítems o importes por \
+  tener varias copias: extraé los datos UNA sola vez, tomando como fuente la \
+  primera copia que aparezca en el documento (la "Original" si está identificada \
+  como tal, o si no la que figure primero). Ignorá por completo el resto de las \
+  copias repetidas del mismo comprobante. En ese caso, completá \
+  "ultima_pagina_copia_original" con el número de página (1 = primera página del \
+  archivo) en la que termina esa primera copia; si el comprobante ocupa una sola \
+  página por copia, va a ser simplemente 1. Si el documento NO tiene copias \
+  repetidas (es un único comprobante, aunque ocupe varias páginas, ej. un detalle \
+  de ítems largo), dejá "ultima_pagina_copia_original" en null.
 
 Esquema JSON esperado (nombre_de_campo: tipo — descripción):
 {schema_json}

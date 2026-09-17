@@ -83,6 +83,17 @@ class DatosFactura(BaseModel):
     cae_vencimiento: Optional[str] = Field(None, description="Fecha de vencimiento del CAE en formato ISO YYYY-MM-DD")
 
     # --- Metadatos de la extracción ---
+    ultima_pagina_copia_original: Optional[int] = Field(
+        None,
+        description=(
+            "Solo si el PDF contiene el mismo comprobante repetido en copias sucesivas "
+            "(ej. 'Original'/'Duplicado'/'Triplicado', o escaneado más de una vez): número "
+            "de página (1 = primera página del archivo) en la que termina la PRIMERA copia "
+            "(la 'Original', usada para esta extracción). Null si el documento NO tiene "
+            "copias repetidas (todas sus páginas son parte de un único comprobante, ej. un "
+            "detalle de ítems que continúa en la página 2)."
+        ),
+    )
     observaciones: Optional[str] = Field(None, description="Cualquier observación relevante que figure en la factura")
     advertencias: List[str] = Field(
         default_factory=list,

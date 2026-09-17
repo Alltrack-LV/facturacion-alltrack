@@ -18,6 +18,7 @@ from typing import Dict, List, Optional
 
 from config import Config
 from formatos_factura import mimetype_de
+from pdf_utils import recortar_a_primeras_paginas
 from schema import DatosFactura
 
 logger = logging.getLogger("factura_odoo.odoo_client")
@@ -369,16 +370,39 @@ class OdooClient:
     # ------------------------------------------------------------------ #
     # Adjunto del PDF/imagen original
     # ------------------------------------------------------------------ #
-    def adjuntar_archivo(self, invoice_id: int, ruta_pdf: Path, nombre_archivo: str) -> None:
+    def adjuntar_archivo(
+        self, invoice_id: int, ruta_pdf: Path, nombre_archivo: str, datos: Optional[DatosFactura] = None
+    ) -> None:
         """Adjunta el PDF/imagen original de la factura al account.move
         creado, y lo marca como adjunto principal (para que Odoo lo
         muestre en el visor de la factura, no solo en la lista de
-        adjuntos)."""
+        adjuntos).
+
+        Si `datos.ultima_pagina_copia_original` viene seteado (el PDF tenía
+        el mismo comprobante repetido en copias sucesivas -Original/
+        Duplicado/Triplicado-, ver schema.py), se adjunta solo hasta esa
+        página en vez del archivo completo. El archivo local archivado
+        sigue siendo el completo; el recorte es únicamente para lo que
+        queda adjunto en Odoo."""
         try:
             contenido = ruta_pdf.read_bytes()
         except OSError as e:
             logger.warning("No se pudo leer %s para adjuntarlo en Odoo: %s", ruta_pdf, e)
             return
+
+        if (
+            datos is not None
+            and datos.ultima_pagina_copia_original
+            and mimetype_de(nombre_archivo) == "application/pdf"
+        ):
+            recortado = recortar_a_primeras_paginas(ruta_pdf, datos.ultima_pagina_copia_original)
+            if recortado is not None:
+                contenido = recortado
+                logger.info(
+                    "%s: contenía copias repetidas del comprobante; se adjunta en Odoo solo hasta la página %d (original).",
+                    nombre_archivo,
+                    datos.ultima_pagina_copia_original,
+                )
 
         try:
             attachment_id = self._execute(
@@ -604,7 +628,7 @@ class OdooClient:
         invoice_id = self._execute("account.move", "create", valores_factura)
         logger.info("Factura creada en borrador: id=%s (%s)", invoice_id, referencia or nombre_archivo)
 
-        self.adjuntar_archivo(invoice_id, ruta_pdf, nombre_archivo)
+        self.adjuntar_archivo(invoice_id, ruta_pdf, nombre_archivo, datos)
 
         return ResultadoCarga(
             invoice_id=invoice_id,
