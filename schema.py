@@ -31,11 +31,43 @@ class ItemFactura(BaseModel):
 class DatosFactura(BaseModel):
     """Datos completos extraídos de una factura de proveedor."""
 
+    # --- Clasificación del documento ---
+    es_comprobante_fiscal: bool = Field(
+        True,
+        description=(
+            "True si el documento ES una factura/comprobante fiscal de compra emitido por el "
+            "proveedor (factura, invoice, nota de crédito/débito, en cualquier idioma o país). "
+            "False si es otro tipo de documento que NO respalda por sí solo una compra: recibo o "
+            "comprobante de pago/transferencia, eCheque, resumen/extracto de cuenta, remito o nota "
+            "de entrega, orden de compra/servicio, presupuesto/cotización, etc. Ante la duda, dejalo "
+            "en True y explicá la duda en 'advertencias' (mejor una factura real revisada de más que "
+            "una factura real descartada por error)."
+        ),
+    )
+    motivo_no_fiscal: Optional[str] = Field(
+        None,
+        description=(
+            "Si es_comprobante_fiscal es False, breve explicación de qué tipo de documento es "
+            "en realidad (ej: 'Comprobante de transferencia bancaria', 'eCheque', 'Orden de "
+            "servicio, no factura'). Null si es_comprobante_fiscal es True."
+        ),
+    )
+
     # --- Identificación del comprobante ---
     tipo_comprobante: str = Field(
         ..., description="Tipo de comprobante tal como figura en la factura, ej: 'Factura A', 'Factura B', 'Factura C', 'Nota de Crédito A'"
     )
     letra: Optional[str] = Field(None, description="Letra del comprobante (A, B, C, M, X) si es una factura AFIP")
+    codigo_afip_comprobante: Optional[str] = Field(
+        None,
+        description=(
+            "Código numérico de tipo de comprobante AFIP (2 dígitos, ej: '01' Factura A, "
+            "'06' Factura B, '11' Factura C, '17' Liquidación de Servicios Públicos Clase A), "
+            "SOLO si figura impreso en el documento (suele aparecer cerca del encabezado, a "
+            "veces como 'Cód. NN' o 'COD.NN'). No lo inventes ni lo deduzcas del tipo de "
+            "comprobante: dejalo en null si no está impreso explícitamente."
+        ),
+    )
     punto_venta: Optional[str] = Field(None, description="Punto de venta, ej: '0003'")
     numero_comprobante: Optional[str] = Field(None, description="Número de comprobante, ej: '00012345'")
     fecha_emision: Optional[str] = Field(None, description="Fecha de emisión en formato ISO YYYY-MM-DD")

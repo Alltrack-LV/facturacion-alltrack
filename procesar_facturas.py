@@ -32,6 +32,9 @@ Cada archivo procesado se mueve automáticamente (localmente, y también
 dentro de Drive si el origen fue Drive):
     - Si se cargó bien (o era un duplicado): a CARPETA_PROCESADAS/AAAA-MM/,
       usando el año y mes de la fecha de emisión de la factura.
+    - Si la IA determina que el documento no es un comprobante fiscal
+      (recibo, comprobante de transferencia, eCheque, orden de servicio,
+      etc.): a CARPETA_NO_FACTURA/, sin subcarpetas, sin cargarse en Odoo.
     - Si falló: a CARPETA_ERRORES/, sin subcarpetas.
 
 Requiere un archivo .env configurado (ver .env.example) con las
@@ -190,7 +193,7 @@ def escribir_fila_auditoria(archivo_csv: Path, fila: dict) -> None:
 
 @dataclass
 class ResultadoProceso:
-    resultado: str  # "cargada" | "duplicada" | "error"
+    resultado: str  # "cargada" | "duplicada" | "no_es_factura" | "error"
     # Subcarpeta AAAA-MM (o "sin_fecha") usada para archivar el PDF cuando
     # resultado != "error". None si dio error (se archiva sin subcarpeta).
     subcarpeta_procesadas: Optional[str] = None
@@ -231,49 +234,71 @@ def procesar_un_archivo(
         datos = extraer_datos_factura(ruta_pdf, api_key=config.anthropic_api_key, modelo=config.anthropic_model)
         log.info("Extraído: %s", datos.resumen())
 
-        datos = convertir_a_pesos_si_corresponde(datos)
-
-        resultado = odoo.crear_factura_borrador(datos, ruta_pdf, origen=origen)
-
-        fila_auditoria.update(
-            {
-                "resultado": "duplicada" if resultado.factura_duplicada else "cargada",
-                "invoice_id": resultado.invoice_id,
-                "proveedor": datos.proveedor_razon_social,
-                "total": datos.importe_total,
-                "advertencias": " | ".join(resultado.advertencias),
-            }
-        )
-
-        if resultado.factura_duplicada:
-            log.warning("%s: ya existía una factura equivalente (id=%s). No se creó una nueva.", ruta_pdf.name, resultado.invoice_id)
-        else:
-            log.info(
-                "%s: factura en BORRADOR creada en Odoo (id=%s, proveedor %s%s)",
+        if not datos.es_comprobante_fiscal:
+            log.warning(
+                "%s: NO parece ser un comprobante fiscal (%s). No se carga en Odoo.",
                 ruta_pdf.name,
-                resultado.invoice_id,
-                datos.proveedor_razon_social,
-                " - proveedor nuevo" if resultado.proveedor_creado else "",
+                datos.motivo_no_fiscal or "sin motivo detallado",
             )
-            if resultado.advertencias:
-                log.warning("%s: revisar antes de confirmar -> %s", ruta_pdf.name, " | ".join(resultado.advertencias))
-            if resultado.lineas_sin_impuesto_detectado:
-                log.warning(
-                    "%s: no se encontró impuesto configurado en Odoo para estas líneas: %s",
-                    ruta_pdf.name,
-                    ", ".join(resultado.lineas_sin_impuesto_detectado),
-                )
+            fila_auditoria.update(
+                {
+                    "resultado": "no_es_factura",
+                    "proveedor": datos.proveedor_razon_social,
+                    "total": datos.importe_total,
+                    "advertencias": datos.motivo_no_fiscal or "",
+                }
+            )
+            nombre_archivo_final = nombre_destino_archivo(datos, ruta_pdf.name)
+            fila_auditoria["archivo_destino"] = nombre_archivo_final
+            try:
+                ruta_local_final = mover_archivo(ruta_pdf, config.carpeta_no_factura, nombre_destino=nombre_archivo_final)
+                log.info("%s: movido a %s", ruta_pdf.name, ruta_local_final)
+            except OSError as e:
+                log.warning("%s: no se pudo mover el archivo a %s (%s)", ruta_pdf.name, config.carpeta_no_factura, e)
+        else:
+            datos = convertir_a_pesos_si_corresponde(datos)
 
-        subcarpeta_procesadas = mes_destino(datos)
-        nombre_archivo_final = nombre_destino_archivo(datos, ruta_pdf.name)
-        fila_auditoria["archivo_destino"] = nombre_archivo_final
-        try:
-            ruta_local_final = mover_archivo(
-                ruta_pdf, config.carpeta_procesadas, subcarpeta_procesadas, nombre_archivo_final
+            resultado = odoo.crear_factura_borrador(datos, ruta_pdf, origen=origen)
+
+            fila_auditoria.update(
+                {
+                    "resultado": "duplicada" if resultado.factura_duplicada else "cargada",
+                    "invoice_id": resultado.invoice_id,
+                    "proveedor": datos.proveedor_razon_social,
+                    "total": datos.importe_total,
+                    "advertencias": " | ".join(resultado.advertencias),
+                }
             )
-            log.info("%s: movido a %s", ruta_pdf.name, ruta_local_final)
-        except OSError as e:
-            log.warning("%s: no se pudo mover el archivo a %s (%s)", ruta_pdf.name, config.carpeta_procesadas, e)
+
+            if resultado.factura_duplicada:
+                log.warning("%s: ya existía una factura equivalente (id=%s). No se creó una nueva.", ruta_pdf.name, resultado.invoice_id)
+            else:
+                log.info(
+                    "%s: factura en BORRADOR creada en Odoo (id=%s, proveedor %s%s)",
+                    ruta_pdf.name,
+                    resultado.invoice_id,
+                    datos.proveedor_razon_social,
+                    " - proveedor nuevo" if resultado.proveedor_creado else "",
+                )
+                if resultado.advertencias:
+                    log.warning("%s: revisar antes de confirmar -> %s", ruta_pdf.name, " | ".join(resultado.advertencias))
+                if resultado.lineas_sin_impuesto_detectado:
+                    log.warning(
+                        "%s: no se encontró impuesto configurado en Odoo para estas líneas: %s",
+                        ruta_pdf.name,
+                        ", ".join(resultado.lineas_sin_impuesto_detectado),
+                    )
+
+            subcarpeta_procesadas = mes_destino(datos)
+            nombre_archivo_final = nombre_destino_archivo(datos, ruta_pdf.name)
+            fila_auditoria["archivo_destino"] = nombre_archivo_final
+            try:
+                ruta_local_final = mover_archivo(
+                    ruta_pdf, config.carpeta_procesadas, subcarpeta_procesadas, nombre_archivo_final
+                )
+                log.info("%s: movido a %s", ruta_pdf.name, ruta_local_final)
+            except OSError as e:
+                log.warning("%s: no se pudo mover el archivo a %s (%s)", ruta_pdf.name, config.carpeta_procesadas, e)
 
     except Exception as e:  # noqa: BLE001 - queremos capturar todo para no cortar el lote
         log.exception("Error procesando %s", ruta_pdf.name)
@@ -366,6 +391,8 @@ def procesar_lote_drive(
         try:
             if resultado.resultado == "error":
                 carpeta_destino_id = drive.ruta_subcarpeta(carpeta_drive_id, "con_errores")
+            elif resultado.resultado == "no_es_factura":
+                carpeta_destino_id = drive.ruta_subcarpeta(carpeta_drive_id, "no_es_factura")
             else:
                 carpeta_destino_id = drive.ruta_subcarpeta(
                     carpeta_drive_id, "procesadas", resultado.subcarpeta_procesadas or "sin_fecha"

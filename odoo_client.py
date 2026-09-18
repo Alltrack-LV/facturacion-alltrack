@@ -10,6 +10,7 @@ persona en Odoo.
 from __future__ import annotations
 
 import base64
+import difflib
 import logging
 import xmlrpc.client
 from dataclasses import dataclass, field
@@ -91,10 +92,29 @@ _ORIGEN_DRIVE_A_VALOR_ODOO = {
 }
 
 
+# Umbral de similitud (0-1, ver difflib.SequenceMatcher.ratio) para
+# considerar que el nombre de un proveedor extraído de una factura sin
+# CUIT es "el mismo" que uno ya cargado en Odoo, y así evitar crear un
+# proveedor duplicado por una variación menor de razón social entre
+# facturas (ej. "CORPICO - Cooperativa Regional de Electricidad de
+# General Pico Limitada" vs "... Electricidad, Obras y Otros Servicios
+# de General Pico Limitada").
+_UMBRAL_SIMILITUD_NOMBRE_PROVEEDOR = 0.85
+
+
 def _formatear_numero_documento(punto_venta, numero_comprobante) -> str:
     """Formato PPPPP-NNNNNNNN (punto de venta a 5 dígitos, número a 8),
-    que es lo que espera el campo l10n_latam_document_number de Odoo."""
-    return f"{str(punto_venta).zfill(5)}-{str(numero_comprobante).zfill(8)}"
+    que es lo que espera el campo l10n_latam_document_number de Odoo (solo
+    dígitos en cada parte: la letra del comprobante va aparte, en el campo
+    'letra'/tipo de documento, no acá). Si la extracción coló algún
+    caracter no numérico en punto_venta o numero_comprobante (ej. la IA
+    concatenó la letra al número, tipo 'A00391752'), se descarta antes de
+    formatear -- Odoo rechaza el valor completo si no es puramente
+    numérico, y una letra de más no debería tumbar la carga de la
+    factura."""
+    solo_digitos_punto_venta = "".join(ch for ch in str(punto_venta) if ch.isdigit()) or "0"
+    solo_digitos_numero = "".join(ch for ch in str(numero_comprobante) if ch.isdigit()) or "0"
+    return f"{solo_digitos_punto_venta.zfill(5)}-{solo_digitos_numero.zfill(8)}"
 
 
 class OdooError(RuntimeError):
@@ -121,6 +141,7 @@ class OdooClient:
         self._currency_cache: Dict[str, Optional[int]] = {}
         self._campo_responsabilidad_cache = None  # None = no resuelto; False = no existe; tuple = (campo, modelo)
         self._responsabilidad_id_cache: Dict[tuple, Optional[int]] = {}
+        self._proveedores_cache: Optional[List[tuple[int, str]]] = None
 
     # ------------------------------------------------------------------ #
     # Conexión
@@ -250,8 +271,41 @@ class OdooClient:
     # ------------------------------------------------------------------ #
     # Proveedor
     # ------------------------------------------------------------------ #
+    def _proveedores_existentes(self) -> List[tuple[int, str]]:
+        """Cachea (id, name) de todos los proveedores (supplier_rank > 0)
+        para el matching por similitud de nombre cuando no hay CUIT."""
+        if self._proveedores_cache is None:
+            resultados = self._execute(
+                "res.partner", "search_read", [("supplier_rank", ">", 0)], fields=["name"]
+            )
+            self._proveedores_cache = [(r["id"], r["name"]) for r in resultados]
+        return self._proveedores_cache
+
+    def _buscar_proveedor_por_nombre_similar(self, nombre: str) -> Optional[int]:
+        mejor_id: Optional[int] = None
+        mejor_ratio = 0.0
+        nombre_norm = nombre.strip().lower()
+        for partner_id, nombre_existente in self._proveedores_existentes():
+            ratio = difflib.SequenceMatcher(None, nombre_norm, nombre_existente.strip().lower()).ratio()
+            if ratio > mejor_ratio:
+                mejor_ratio = ratio
+                mejor_id = partner_id
+        if mejor_id is not None and mejor_ratio >= _UMBRAL_SIMILITUD_NOMBRE_PROVEEDOR:
+            logger.info(
+                "Proveedor '%s' matcheado por similitud de nombre (%.0f%%) con partner id=%s, sin CUIT en la factura",
+                nombre,
+                mejor_ratio * 100,
+                mejor_id,
+            )
+            return mejor_id
+        return None
+
     def buscar_o_crear_proveedor(self, datos: DatosFactura) -> tuple[int, bool]:
-        """Devuelve (partner_id, fue_creado)."""
+        """Devuelve (partner_id, fue_creado). Prioridad de matching: CUIT
+        (fuente más confiable) y, si la factura no trae CUIT, similitud de
+        nombre contra los proveedores ya cargados (para no duplicar
+        proveedores por variaciones menores de razón social entre
+        facturas del mismo proveedor)."""
         partner_id = None
         if datos.proveedor_cuit:
             resultados = self._execute(
@@ -264,14 +318,7 @@ class OdooClient:
                 partner_id = resultados[0]
 
         if partner_id is None and not datos.proveedor_cuit:
-            resultados = self._execute(
-                "res.partner",
-                "search",
-                [("name", "=ilike", datos.proveedor_razon_social)],
-                limit=1,
-            )
-            if resultados:
-                partner_id = resultados[0]
+            partner_id = self._buscar_proveedor_por_nombre_similar(datos.proveedor_razon_social)
 
         if partner_id is not None:
             self._completar_responsabilidad_si_falta(partner_id, datos)
@@ -305,6 +352,8 @@ class OdooClient:
 
         partner_id = self._execute("res.partner", "create", valores)
         logger.info("Proveedor creado: %s (id=%s)", datos.proveedor_razon_social, partner_id)
+        if self._proveedores_cache is not None:
+            self._proveedores_cache.append((partner_id, datos.proveedor_razon_social))
         return partner_id, True
 
     # ------------------------------------------------------------------ #
@@ -438,10 +487,13 @@ class OdooClient:
         if not self._campo_existe("account.move", "l10n_latam_document_type_id"):
             return {}
 
-        clave = (datos.tipo_comprobante.strip().lower().replace("nota de crédito", "nota de credito"), (datos.letra or "").strip().lower())
-        # normalizar variantes tipo "Factura A" -> ("factura", "a")
-        tipo_base = clave[0].split(" ")[0] if "nota" not in clave[0] else " ".join(clave[0].split(" ")[:3])
-        codigo = _CODIGOS_AFIP.get((tipo_base, clave[1])) or _CODIGOS_AFIP.get(clave)
+        codigo = datos.codigo_afip_comprobante.strip() if datos.codigo_afip_comprobante else None
+
+        if not codigo:
+            clave = (datos.tipo_comprobante.strip().lower().replace("nota de crédito", "nota de credito"), (datos.letra or "").strip().lower())
+            # normalizar variantes tipo "Factura A" -> ("factura", "a")
+            tipo_base = clave[0].split(" ")[0] if "nota" not in clave[0] else " ".join(clave[0].split(" ")[:3])
+            codigo = _CODIGOS_AFIP.get((tipo_base, clave[1])) or _CODIGOS_AFIP.get(clave)
 
         if not codigo:
             return {}
@@ -472,6 +524,71 @@ class OdooClient:
         except OdooError as e:
             logger.warning("No se pudieron setear campos de localización AR: %s", e)
             return {}
+
+    # ------------------------------------------------------------------ #
+    # Ajuste de total (para comprobantes complejos donde la suma de ítems +
+    # impuestos que calcula Odoo no cierra exactamente con el importe_total
+    # real de la factura, ej. liquidaciones de servicios públicos con
+    # muchas categorías/tributos). Que el total en Odoo coincida siempre
+    # con el de la factura original es prioritario: un total desfasado
+    # arrastra error a toda la gestión contable posterior.
+    # ------------------------------------------------------------------ #
+    def _ajustar_total_si_no_coincide(
+        self, invoice_id: int, datos: DatosFactura, advertencias: List[str], narracion_partes: List[str]
+    ) -> None:
+        try:
+            registro = self._execute("account.move", "read", [invoice_id], fields=["amount_total"])
+        except OdooError as e:
+            logger.warning("No se pudo leer el total cargado de la factura id=%s para verificarlo: %s", invoice_id, e)
+            return
+
+        total_odoo = registro[0]["amount_total"]
+        diferencia = round(datos.importe_total - total_odoo, 2)
+        if abs(diferencia) <= 1:
+            return
+
+        cuenta = self.cfg.odoo_percepciones_account_id or self.cfg.odoo_default_expense_account_id
+        linea_ajuste = {
+            "name": "Otros conceptos / ajuste (auto, para que el total coincida con la factura original)",
+            "quantity": 1,
+            "price_unit": diferencia,
+        }
+        if cuenta:
+            linea_ajuste["account_id"] = cuenta
+        if self.cfg.odoo_percepciones_tax_id:
+            linea_ajuste["tax_ids"] = [(6, 0, [self.cfg.odoo_percepciones_tax_id])]
+
+        nota = (
+            f"El total calculado a partir de los ítems (${total_odoo:,.2f}) no coincidía con el importe_total "
+            f"de la factura original (${datos.importe_total:,.2f}); se agregó automáticamente una línea "
+            f"'Otros conceptos / ajuste' por ${diferencia:,.2f} para que el total de Odoo coincida exactamente "
+            f"con el de la factura. Revisá esa línea (y a qué cuenta/impuesto corresponde en realidad) antes de "
+            f"confirmar."
+        )
+        try:
+            self._execute(
+                "account.move",
+                "write",
+                [invoice_id],
+                {
+                    "invoice_line_ids": [(0, 0, linea_ajuste)],
+                    "narration": "\n".join(narracion_partes + [nota]),
+                },
+            )
+        except OdooError as e:
+            advertencias.append(
+                f"El total calculado (${total_odoo:,.2f}) no coincide con el de la factura (${datos.importe_total:,.2f}) "
+                f"y no se pudo agregar una línea de ajuste automática: {e}. Corregilo a mano antes de confirmar."
+            )
+            logger.warning("No se pudo agregar línea de ajuste a la factura id=%s: %s", invoice_id, e)
+            return
+
+        advertencias.append(nota)
+        logger.info(
+            "Factura id=%s: se agregó línea de ajuste de $%.2f para que el total coincida con la factura original.",
+            invoice_id,
+            diferencia,
+        )
 
     # ------------------------------------------------------------------ #
     # Creación de la factura
@@ -627,6 +744,8 @@ class OdooClient:
 
         invoice_id = self._execute("account.move", "create", valores_factura)
         logger.info("Factura creada en borrador: id=%s (%s)", invoice_id, referencia or nombre_archivo)
+
+        self._ajustar_total_si_no_coincide(invoice_id, datos, advertencias, narracion_partes)
 
         self.adjuntar_archivo(invoice_id, ruta_pdf, nombre_archivo, datos)
 

@@ -28,6 +28,25 @@ formatos libres). Tu tarea es leer el PDF o la imagen (foto o escaneo) adjunta e
 interpretar TODO su contenido con la mayor precisión posible.
 
 Reglas importantes:
+- Antes que nada, clasificá el documento en "es_comprobante_fiscal": ¿es una \
+  factura/comprobante fiscal de compra (factura, "invoice", nota de crédito/débito), \
+  sin importar el idioma o el país de origen? Muchos documentos que llegan a esta \
+  bandeja NO son facturas aunque estén relacionados con un pago, por ejemplo: \
+  comprobantes de transferencia bancaria, eCheques, resúmenes/extractos de cuenta, \
+  remitos o notas de entrega, órdenes de compra/servicio, presupuestos o \
+  cotizaciones. Esos casos van con "es_comprobante_fiscal": false y un motivo breve \
+  en "motivo_no_fiscal". Una factura en inglés (o cualquier otro idioma) sigue \
+  siendo "es_comprobante_fiscal": true, el idioma no cambia la clasificación. Una \
+  factura o liquidación de un servicio (luz, gas, agua, telefonía, internet, \
+  cuota de cooperativa, suscripción, honorarios, etc.) que cobra un cargo/consumo \
+  a pagar TAMBIÉN es "es_comprobante_fiscal": true, aunque no tenga el formato \
+  tradicional de factura AFIP A/B/C con CAE (ej. boletas de cooperativas de \
+  servicios públicos): lo que importa es que sea el comprobante que respalda un \
+  gasto real a pagar, no que tenga el formato AFIP estándar. Ante la duda, dejalo \
+  en true (mejor que un humano revise de más a que se pierda una factura real): \
+  usá false solo cuando estés razonablemente seguro de que el documento no es, en \
+  sí mismo, un comprobante que respalda un gasto a pagar (por ejemplo porque es la \
+  confirmación de un pago ya hecho, o un documento sin ningún importe a cobrar).
 - Devolvé ÚNICAMENTE un objeto JSON válido, sin texto antes ni después, sin \
   markdown ni bloques de código.
 - El JSON debe seguir EXACTAMENTE el esquema que te paso a continuación (mismos \

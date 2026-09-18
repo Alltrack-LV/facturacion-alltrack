@@ -103,6 +103,7 @@ class Config:
     carpeta_entrada: Path
     carpeta_procesadas: Path
     carpeta_errores: Path
+    carpeta_no_factura: Path
 
     # Modo continuo
     intervalo_segundos: int
@@ -130,6 +131,7 @@ class Config:
             carpeta_entrada=_ruta_config("CARPETA_ENTRADA", "entrada"),
             carpeta_procesadas=_ruta_config("CARPETA_PROCESADAS", "procesadas"),
             carpeta_errores=_ruta_config("CARPETA_ERRORES", "con_errores"),
+            carpeta_no_factura=_ruta_config("CARPETA_NO_FACTURA", "no_es_factura"),
             intervalo_segundos=_opcional_int_con_default("INTERVALO_SEGUNDOS", 60),
             google_drive_folder_id=os.environ.get("GOOGLE_DRIVE_FOLDER_ID") or None,
             google_drive_credentials_file=_ruta_config(
