@@ -1,0 +1,25 @@
+FC_TO_ODOO - Carga automatica de facturas de proveedor a Odoo
+================================================================
+
+Que hace: lee facturas de proveedor (PDF o foto/escaneo: jpg, png, webp,
+gif), las interpreta con IA (Claude, Anthropic) y las carga en Odoo como
+facturas en borrador via API. Si la factura esta en USD, se carga en
+Odoo en USD (no se convierte), y se le asocia la cotizacion oficial del
+BCRA de la fecha de emision para que Odoo value bien en pesos. Nunca
+confirma facturas solo: siempre queda pendiente de revision humana en
+Odoo.
+
+Origen de las facturas: una carpeta compartida de Google Drive (carpeta
+"a procesar/ML|TC|OTRO"), o una carpeta local si no hay Drive configurado.
+
+Como se corre:
+  python procesar_facturas.py              # procesa lo pendiente una vez
+  python procesar_facturas.py --continuo   # queda corriendo en loop
+  python procesar_facturas.py archivo.pdf  # prueba puntual
+
+En produccion corre en un contenedor Docker en el servidor de Alltrack
+(deploy automatico via GitHub Actions al hacer push a master).
+
+Detalle completo de instalacion/configuracion/uso: ver README.md
+Estado del proyecto, decisiones y contexto para retomar el trabajo:
+ver ESTADO_PROYECTO.md

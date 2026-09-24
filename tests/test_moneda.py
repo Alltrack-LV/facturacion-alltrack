@@ -1,7 +1,8 @@
 """
-Prueba de humo para la conversión USD -> ARS. No pega contra la API real
-del BCRA: reemplaza obtener_cotizacion_oficial_usd por una versión falsa,
-así el test es determinístico y no depende de la red.
+Prueba de humo para la determinación de cotización de facturas en USD.
+No pega contra la API real del BCRA: reemplaza
+obtener_cotizacion_oficial_usd por una versión falsa, así el test es
+determinístico y no depende de la red.
 
 Correr con:
     python -m pytest tests/test_moneda.py -v
@@ -35,48 +36,51 @@ def _factura_usd(**overrides) -> DatosFactura:
     return DatosFactura(**base)
 
 
-def test_convierte_usd_a_ars_con_cotizacion_fija(monkeypatch):
+def test_factura_usd_queda_en_usd_con_cotizacion_bcra(monkeypatch):
     monkeypatch.setattr(moneda, "obtener_cotizacion_oficial_usd", lambda fecha, **kw: (1500.0, fecha))
 
     datos = _factura_usd()
-    convertido = moneda.convertir_a_pesos_si_corresponde(datos)
+    resultado = moneda.determinar_cotizacion_si_corresponde(datos)
 
-    assert convertido.moneda == "ARS"
-    assert convertido.cotizacion == 1500.0
-    assert convertido.importe_total == 1_500_000.0
-    assert convertido.items[0].precio_unitario == 700 * 1500.0
-    assert convertido.items[1].subtotal == 300 * 1500.0
-    assert any("Convertida a ARS" in a for a in convertido.advertencias)
+    # La factura se sigue cargando en USD: no se tocan moneda ni importes.
+    assert resultado.moneda == "USD"
+    assert resultado.importe_total == 1000
+    assert resultado.items[0].precio_unitario == 700
+    assert resultado.items[1].subtotal == 300
+    # Pero queda asociada la cotización de referencia BCRA para esa fecha.
+    assert resultado.cotizacion == 1500.0
+    assert any("se carga en Odoo en USD" in a for a in resultado.advertencias)
     # No se debe mutar el original (DatosFactura.model_copy devuelve una copia)
-    assert datos.moneda == "USD"
-    assert datos.importe_total == 1000
+    assert datos.cotizacion != 1500.0
 
 
 def test_no_toca_facturas_que_no_son_usd():
     datos = _factura_usd(moneda="ARS")
-    resultado = moneda.convertir_a_pesos_si_corresponde(datos)
+    resultado = moneda.determinar_cotizacion_si_corresponde(datos)
     assert resultado is datos  # ni siquiera se copia: se devuelve tal cual
 
 
-def test_usd_sin_fecha_emision_queda_sin_convertir():
+def test_usd_sin_fecha_emision_queda_sin_cotizacion_determinada():
     datos = _factura_usd(fecha_emision=None)
-    resultado = moneda.convertir_a_pesos_si_corresponde(datos)
+    resultado = moneda.determinar_cotizacion_si_corresponde(datos)
     assert resultado.moneda == "USD"
     assert resultado.importe_total == 1000
+    assert resultado.cotizacion is None
     assert any("sin fecha de emisión" in a for a in resultado.advertencias)
 
 
-def test_fallo_de_bcra_deja_factura_en_usd_con_advertencia(monkeypatch):
+def test_fallo_de_bcra_deja_factura_en_usd_sin_cotizacion_determinada(monkeypatch):
     def _falla(fecha, **kw):
         raise CotizacionError("simulado: BCRA no responde")
 
     monkeypatch.setattr(moneda, "obtener_cotizacion_oficial_usd", _falla)
 
     datos = _factura_usd()
-    resultado = moneda.convertir_a_pesos_si_corresponde(datos)
+    resultado = moneda.determinar_cotizacion_si_corresponde(datos)
 
     assert resultado.moneda == "USD"
     assert resultado.importe_total == 1000
+    assert resultado.cotizacion is None
     assert any("no se pudo obtener la cotización oficial" in a for a in resultado.advertencias)
 
 
@@ -97,10 +101,10 @@ def _correr_manual():
 
     mp = _FakeMonkeypatch()
     try:
-        test_convierte_usd_a_ars_con_cotizacion_fija(mp)
+        test_factura_usd_queda_en_usd_con_cotizacion_bcra(mp)
         test_no_toca_facturas_que_no_son_usd()
-        test_usd_sin_fecha_emision_queda_sin_convertir()
-        test_fallo_de_bcra_deja_factura_en_usd_con_advertencia(mp)
+        test_usd_sin_fecha_emision_queda_sin_cotizacion_determinada()
+        test_fallo_de_bcra_deja_factura_en_usd_sin_cotizacion_determinada(mp)
     finally:
         mp.deshacer()
     print("OK: test_moneda.py, las 4 pruebas pasaron.")

@@ -61,6 +61,20 @@ class FakeExecuteKw:
                 mid = self._nuevo_id()
                 self.moves[mid] = args[0]
                 return mid
+            if method == "read":
+                # El fake no simula el motor de impuestos real de Odoo: para
+                # que _ajustar_total_si_no_coincide no dispare en este smoke
+                # test, asumimos el único impuesto que usa la factura de
+                # prueba (21%) sobre el neto de las líneas cargadas.
+                move = self.moves[args[0][0]]
+                neto = sum(linea["price_unit"] * linea.get("quantity", 1) for _, _, linea in move["invoice_line_ids"])
+                return [{"amount_total": round(neto * 1.21, 2)}]
+
+        if model == "res.currency.rate":
+            if method == "search":
+                return []
+            if method == "create":
+                return self._nuevo_id()
 
         if model == "ir.attachment":
             if method == "create":
@@ -108,6 +122,7 @@ def _config_de_prueba() -> Config:
         carpeta_entrada=Path(__file__).parent / "_fake_entrada",
         carpeta_procesadas=Path(__file__).parent / "_fake_procesadas",
         carpeta_errores=Path(__file__).parent / "_fake_errores",
+        carpeta_no_factura=Path(__file__).parent / "_fake_no_factura",
         intervalo_segundos=60,
         google_drive_folder_id=None,
         google_drive_credentials_file=Path(__file__).parent / "_fake_google_drive.json",

@@ -20,10 +20,10 @@ nunca valida/publica una factura automáticamente.
    PDF, texto o imagen escaneada/fotografiada, no importa el formato del
    proveedor — y devuelve los datos estructurados: proveedor, CUIT, tipo
    de comprobante, fecha, items, IVA desglosado, CAE, totales, etc.
-3. **Si la factura está en dólares (USD)**, convierte todos los importes a
-   pesos argentinos usando la cotización de referencia oficial del BCRA
-   (Comunicación A 3500) de la fecha de emisión, y la carga en Odoo ya
-   en ARS (ver [Conversión de dólares a pesos](#conversión-de-dólares-a-pesos-usd--ars)
+3. **Si la factura está en dólares (USD)**, se carga en Odoo en dólares
+   (no se convierte), y se deja asociada la cotización de referencia
+   oficial del BCRA (Comunicación A 3500) de la fecha de emisión para
+   que Odoo valúe bien en pesos (ver [Facturas en dólares](#facturas-en-dólares-usd)
    más abajo).
 4. Busca el proveedor en Odoo por CUIT (o lo crea si no existe).
 5. Busca los impuestos de compra correspondientes a cada alícuota de IVA.
@@ -185,11 +185,15 @@ riesgo de duplicar la factura en Odoo (la detección de duplicados de
 proveedor + número + fecha ya cubre ese caso), solo se reintenta mover el
 archivo en Drive.
 
-## Conversión de dólares a pesos (USD → ARS)
+## Facturas en dólares (USD)
 
-Si Claude detecta que una factura está en dólares (`moneda: "USD"`), el
-script la convierte a pesos argentinos **antes** de cargarla en Odoo — la
-factura queda en Odoo enteramente en ARS, no en USD.
+Si Claude detecta que una factura está en dólares (`moneda: "USD"`), se
+carga en Odoo **en dólares** (`currency_id` = USD, importes tal cual la
+factura original) — no se convierte a pesos.
+
+Para que Odoo valúe correctamente esa factura en pesos (asientos
+contables, libro IVA), el script además consulta la cotización de
+referencia y se la deja cargada a Odoo para esa fecha:
 
 - **Cotización usada**: el tipo de cambio de referencia mayorista que
   publica el BCRA a diario, correspondiente a la Comunicación A 3500 (es
@@ -202,21 +206,22 @@ factura queda en Odoo enteramente en ARS, no en USD.
 - **Fines de semana / feriados**: el BCRA no publica cotización esos
   días, así que el script usa automáticamente la del último día hábil
   anterior disponible (busca hasta 10 días hacia atrás).
-- **Qué se convierte**: todos los importes de la factura — cada línea
-  (precio unitario y subtotal), el neto gravado/no gravado/exento, el
-  IVA desglosado por alícuota, percepciones y el total. El campo
-  `moneda` de la factura queda en `"ARS"` para Odoo.
+- **Cómo se aplica en Odoo**: si Odoo todavía no tiene una cotización
+  cargada para USD en esa fecha exacta (`res.currency.rate`), el script
+  crea una con el valor del BCRA. Si Odoo ya tiene una cargada para esa
+  fecha (propia o traída de otro lado), **no se pisa** — se deja tal
+  cual está en Odoo.
 - **Trazabilidad**: se agrega una nota en la factura de Odoo (y en el
-  CSV de auditoría) con el importe original en USD, la fecha y el valor
-  de la cotización usada, y el total ya convertido — para que quede
-  clara la conversión al revisar la factura antes de confirmarla.
+  CSV de auditoría) con el importe en USD, la fecha, el valor de la
+  cotización usada y el equivalente aproximado en ARS.
 
 **Si no se puede determinar la cotización con confianza** (no se pudo
 leer la fecha de emisión, o el BCRA no responde / no tiene publicación
-en los últimos 10 días), el script **no inventa un valor**: deja la
-factura cargada en USD tal cual (igual que hoy) y agrega una advertencia
-para completar el tipo de cambio a mano antes de confirmarla — mismo
-criterio que se usa para cualquier otro dato dudoso de la extracción.
+en los últimos 10 días), el script **no inventa un valor**: la factura
+se carga igual en USD, pero sin dejar cargada una cotización en Odoo, y
+agrega una advertencia para revisar/completar el tipo de cambio a mano
+antes de confirmarla — mismo criterio que se usa para cualquier otro
+dato dudoso de la extracción.
 
 ## Modo continuo (`--continuo`)
 
@@ -328,10 +333,11 @@ contenedor.
 - **Formatos soportados**: PDF, JPG/JPEG, PNG, WEBP y GIF (ver
   `formatos_factura.py`). Cualquier otro tipo de archivo dentro de las
   carpetas de origen se ignora (no se lista como pendiente).
-- **Conversión USD → ARS**: solo se convierten facturas en dólares
-  (`USD`); otras monedas extranjeras (EUR, etc.), si aparecieran, se
-  siguen cargando tal cual, sin conversión automática. Requiere que el
-  servidor tenga salida a internet hacia `api.bcra.gob.ar` (puerto 443).
+- **Cotización de facturas en USD**: solo se consulta cotización de
+  referencia para facturas en dólares (`USD`); otras monedas extranjeras
+  (EUR, etc.), si aparecieran, se siguen cargando tal cual, sin buscarles
+  cotización automáticamente. Requiere que el servidor tenga salida a
+  internet hacia `api.bcra.gob.ar` (puerto 443).
 
 ## Estructura del proyecto
 
@@ -342,7 +348,7 @@ factura_odoo/
 ├── odoo_client.py         # conexión y carga a Odoo (XML-RPC)
 ├── drive_client.py          # descarga/archivado en la carpeta de Google Drive
 ├── formatos_factura.py        # extensiones PDF/imagen soportadas y su mimetype
-├── moneda.py                  # conversión de facturas en USD a ARS
+├── moneda.py                  # cotización BCRA de referencia para facturas en USD
 ├── cotizacion_bcra.py           # cliente de la API del BCRA (cotización oficial)
 ├── schema.py                     # esquema de datos de una factura (pydantic)
 ├── config.py                       # carga de configuración desde .env
@@ -356,7 +362,7 @@ factura_odoo/
 ├── credentials/               # JSON de la cuenta de servicio de Google Drive (no versionar)
 └── tests/
     ├── test_smoke.py       # prueba de humo con datos simulados (Odoo)
-    └── test_moneda.py      # prueba de humo de la conversión USD -> ARS
+    └── test_moneda.py      # prueba de humo de la cotización BCRA para facturas en USD
 ```
 
 ## Próximos pasos posibles (no incluidos todavía)

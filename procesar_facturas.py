@@ -64,7 +64,7 @@ from config import Config
 from drive_client import ArchivoDrive, DriveClient, DriveError
 from extractor import extraer_datos_factura
 from formatos_factura import EXTENSIONES_SOPORTADAS
-from moneda import convertir_a_pesos_si_corresponde
+from moneda import determinar_cotizacion_si_corresponde
 from odoo_client import OdooClient, OdooError
 from schema import DatosFactura
 
@@ -256,7 +256,7 @@ def procesar_un_archivo(
             except OSError as e:
                 log.warning("%s: no se pudo mover el archivo a %s (%s)", ruta_pdf.name, config.carpeta_no_factura, e)
         else:
-            datos = convertir_a_pesos_si_corresponde(datos)
+            datos = determinar_cotizacion_si_corresponde(datos)
 
             resultado = odoo.crear_factura_borrador(datos, ruta_pdf, origen=origen)
 

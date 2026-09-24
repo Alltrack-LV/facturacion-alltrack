@@ -394,6 +394,42 @@ class OdooClient:
         self._currency_cache[codigo] = moneda_id
         return moneda_id
 
+    def _asegurar_cotizacion_bcra(
+        self, moneda_id: int, fecha: str, tasa_bcra: float, advertencias: List[str]
+    ) -> None:
+        """Si Odoo no tiene ya una cotización cargada para `moneda_id` en
+        `fecha`, crea una a partir de la cotización de referencia BCRA
+        (Com. A 3500), para que la valuación en pesos que hace Odoo (
+        asientos contables, libro IVA) coincida con la fuente oficial. Si
+        ya existe una cotización para esa fecha, no se pisa (podría ser
+        la que Odoo trajo de su propio proveedor de cotizaciones, o una
+        cargada a mano) -- se deja tal cual está en Odoo."""
+        try:
+            existentes = self._execute(
+                "res.currency.rate",
+                "search",
+                [("currency_id", "=", moneda_id), ("name", "=", fecha)],
+                limit=1,
+            )
+            if existentes:
+                return
+            self._execute(
+                "res.currency.rate",
+                "create",
+                {"currency_id": moneda_id, "name": fecha, "rate": 1 / tasa_bcra},
+            )
+            logger.info(
+                "Cargada cotización BCRA en Odoo para moneda id=%s, fecha %s: $%.4f por unidad.",
+                moneda_id, fecha, tasa_bcra,
+            )
+        except OdooError as e:
+            advertencias.append(
+                f"No se pudo cargar en Odoo la cotización BCRA (${tasa_bcra:,.4f}) del {fecha}: {e}. "
+                f"Odoo va a usar el tipo de cambio que tenga configurado para esa fecha (o 1:1 si no "
+                f"tiene ninguno); revisar antes de confirmar."
+            )
+            logger.warning("No se pudo cargar cotización BCRA en Odoo (moneda id=%s, fecha %s): %s", moneda_id, fecha, e)
+
     # ------------------------------------------------------------------ #
     # Duplicados
     # ------------------------------------------------------------------ #
@@ -620,6 +656,25 @@ class OdooClient:
             )
 
         moneda_id = self.buscar_moneda(datos.moneda)
+
+        if moneda_id is None and datos.moneda.strip().upper() != "ARS":
+            advertencias.append(
+                f"La factura está en {datos.moneda}, pero esa moneda no está activa en Odoo (Contabilidad → "
+                f"Configuración → Monedas). Se va a crear con la moneda por defecto de la compañía y los "
+                f"importes (expresados en {datos.moneda}) van a quedar mal escalados: activá la moneda antes "
+                f"de confirmar, o corregí los importes a mano."
+            )
+            logger.warning(
+                "Moneda '%s' no encontrada/activa en Odoo; la factura se va a crear con la moneda por defecto.",
+                datos.moneda,
+            )
+        elif (
+            moneda_id
+            and datos.moneda.strip().upper() == "USD"
+            and datos.cotizacion
+            and datos.fecha_emision
+        ):
+            self._asegurar_cotizacion_bcra(moneda_id, datos.fecha_emision, datos.cotizacion, advertencias)
 
         lineas = []
         for item in datos.items:
