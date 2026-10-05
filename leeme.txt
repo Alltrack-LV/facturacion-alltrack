@@ -17,8 +17,10 @@ Como se corre:
   python procesar_facturas.py --continuo   # queda corriendo en loop
   python procesar_facturas.py archivo.pdf  # prueba puntual
 
-En produccion corre en un contenedor Docker en el servidor de Alltrack
-(deploy automatico via GitHub Actions al hacer push a master).
+En produccion corre via cron cada 10 min en el servidor de Alltrack
+(deploy automatico via GitHub Actions al hacer push a master; el
+Dockerfile/docker-compose.yml existen pero no se usan actualmente, el
+daemon de Docker esta inactivo en el servidor).
 
 Detalle completo de instalacion/configuracion/uso: ver README.md
 Estado del proyecto, decisiones y contexto para retomar el trabajo:

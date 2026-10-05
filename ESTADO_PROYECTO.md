@@ -6,7 +6,7 @@
 > que se hacen cambios relevantes. Para instalación/uso paso a paso, ver
 > `README.md`. Para un resumen de una línea, ver `leeme.txt`.
 
-Última actualización: 2026-09-24.
+Última actualización: 2026-10-05.
 
 ## Qué es
 
@@ -32,10 +32,14 @@ Leandro Velasco (leandro.velasco@alltrack.com.ar) — Alltrack.
   (`alltrack@35.255.9.85`), `git pull` en
   `/home/alltrack/administracion/proveedores/fc_to_odoo` y
   `pip install -r requirements.txt`. **No hace falta desplegar a mano.**
-- En producción corre dentro de un contenedor Docker
-  (`docker compose up -d --build`, `Dockerfile` + `docker-compose.yml`),
-  como `procesar_facturas.py --continuo`, con `restart: unless-stopped` y
-  healthcheck basado en `logs/heartbeat`.
+- En producción corre vía **cron** (`crontab -l` del usuario `alltrack` en
+  el servidor), cada 10 minutos: `venv/bin/python procesar_facturas.py`
+  (modo normal, una pasada, no `--continuo`), con salida a
+  `logs/cron.log`. El `Dockerfile`/`docker-compose.yml` del repo **no se
+  usan actualmente** — el daemon de Docker está inactivo en el servidor
+  (`systemctl is-active docker` → `inactive`). Si en algún momento se
+  migra a Docker de verdad, falta además sacar la entrada de cron para no
+  duplicar el procesamiento.
 
 ## Stack
 
@@ -68,6 +72,9 @@ Leandro Velasco (leandro.velasco@alltrack.com.ar) — Alltrack.
   Drive.
 - `formatos_factura.py` — extensiones soportadas (pdf, jpg, jpeg, png,
   webp, gif) y su mimetype.
+- `mapeo_tipo_costo.json` — mapeo proveedor (CUIT y/o razón social) → tipo
+  y sub tipo de costo habitual, para precompletar esos campos en facturas
+  de proveedores frecuentes (ver más abajo).
 - `config.py` — carga de `.env`.
 - `pdf_utils.py` — utilidades de manipulación de PDF (recorte de páginas,
   usado para quedarse solo con la copia "original" en facturas por
@@ -88,6 +95,14 @@ Carpetas de trabajo (locales, no versionadas): `entrada/`, `procesadas/`
   proveedor→cuenta todavía (ver "Próximos pasos" en el README).
 - Duplicados se detectan por proveedor + número de comprobante + fecha de
   emisión (cae a solo proveedor+número si no hay fecha legible).
+- Con la localización argentina, toda línea de factura necesita un
+  impuesto del grupo IVA asignado (incluso al 0%) para poder confirmarse
+  en Odoo. Las facturas tipo C y las facturas/comprobantes del exterior
+  no discriminan IVA (alícuota 0), así que se les asigna específicamente
+  el impuesto "IVA No Corresponde" configurado en
+  `ODOO_IVA_NO_CORRESPONDE_TAX_ID` — nunca se deja el campo sin asignar,
+  porque Odoo rechaza la factura al confirmarla. Si esa variable no está
+  configurada, se advierte en vez de fallar en silencio.
 - Campos dudosos: la IA los deja en blanco + advertencia, nunca inventa
   un valor (mismo criterio para USD→ARS si no se puede determinar la
   cotización con confianza).
@@ -95,15 +110,75 @@ Carpetas de trabajo (locales, no versionadas): `entrada/`, `procesadas/`
   `GOOGLE_DRIVE_FOLDER_ID` está seteado; si no, carpeta local
   `CARPETA_ENTRADA`. Un path por línea de comandos siempre gana (ignora
   Drive) y es para pruebas puntuales.
+- **Tipo de costo / sub tipo de costo**: estos son los campos Studio
+  `x_studio_costo_tipo` ("Tipo de Costo") y `x_studio_sub_tipo_costo_1`
+  ("Sub Tipo Costo") de `account.move` (relacionados a los modelos custom
+  `x_costo_categoria` y `x_costo_sub_categoria`, cuyo campo de descripción
+  es `x_name`, no `name`). **Ojo**: en Odoo existe además otro par de
+  campos con el mismo rótulo pero casi sin uso (`x_studio_tipo_de_costo` /
+  `x_studio_sub_tipo_costo`, 4 y 0 facturas con valor respectivamente al
+  momento de implementar esto) — probablemente un duplicado viejo de
+  Studio; el script usa el par activo. `mapeo_tipo_costo.json` trae el
+  mapeo de 140 proveedores: los primeros ~47 ("frecuentes") salieron de
+  todo el historial de Odoo (umbral ≥3 facturas y ≥70% de consistencia);
+  se amplió después a 140 barriendo TODAS las facturas de proveedor con
+  fecha 2026-06-01 a 2026-10-01 — para los proveedores nuevos de ese
+  rango se tomó la clasificación que ya tenían cargada a mano en Odoo
+  cuando existía, y se consultó al usuario los pocos casos sin
+  clasificación previa o ambiguos (ver detalle de esa conversación en el
+  historial de chat; no quedó un script separado para repetirlo).
+  `odoo_client.py` lo usa en `cargar_factura` para precompletar esos
+  campos en facturas nuevas de esos proveedores (match por CUIT, o por
+  similitud de razón social si la factura no trae CUIT — mismo criterio
+  que para no duplicar proveedores). Si el proveedor no está en el
+  archivo, o los campos no existen en esta instancia de Odoo, no hace
+  nada (queda para completar a mano, como hasta ahora). Como la factura
+  siempre queda en borrador, un match incorrecto se corrige en la
+  revisión humana antes de confirmar. **Proveedores que se dejaron
+  afuera a propósito** porque facturan rubros distintos según la
+  factura, no uno fijo (asignarles un tipo fijo mal-clasificaría la
+  mitad de sus facturas): Cooperativa Eléctrica de Gral. Pico (factura
+  luz, internet Y publicidad), Telefónica Móviles (líneas + Google
+  Cloud), M2M Data Global (compra de equipos vs. conectividad mensual),
+  Google Argentina, Hologram, Larocca Juan Martín, Gabriel Matías Herbas
+  Espinoza, El Jatib Darío Abel, Ledesma Delvalle Ignacio. **Cuidado al
+  editar el archivo**: varios proveedores de la construcción del galpón
+  (AISPLAC, Z Electricidad, Materiales Centro, Casa Pick, Sanitarios
+  Gatón, Mexze Group, etc.) quedaron con "Proyectos / Galpón" porque fue
+  el único proyecto que tuvieron hasta ahora — si en el futuro facturan
+  para otro proyecto, van a necesitar revisión manual (el script no
+  tiene forma de saber a qué proyecto corresponde cada factura nueva).
+
+## Incidentes
+
+- **2026-10-01 ~21:40 a 2026-10-05 ~11:20**: el proceso dejó de poder
+  autenticarse en Odoo (`No se pudo autenticar en Odoo` cada 10 min en
+  `logs/cron.log` del servidor), por lo que ninguna factura se cargó en
+  todo ese lapso (de ninguna subcarpeta de Drive — ML, TC u OTRO; se
+  detectó porque se acumularon archivos sin procesar en
+  "a procesar/OTRO"). Causa: cambió el mail del usuario administrador de
+  Odoo a `leandro.velasco@alltrack.com.ar`, y `ODOO_USERNAME` en el `.env`
+  seguía apuntando al mail viejo (`info@alltrack.com.ar`). Se corrigió
+  `ODOO_USERNAME` en el `.env` local y en el del servidor (con backup del
+  `.env` anterior en el servidor), y se probó con una corrida manual que
+  autenticó y procesó correctamente lo pendiente.
 
 ## Historial reciente (commits más recientes primero)
 
-- *(sin commitear)* Las facturas en USD ya no se convierten a ARS: se
-  cargan en Odoo en USD, y se les deja asociada la cotización BCRA de
-  la fecha de emisión (`res.currency.rate`) para que Odoo valúe bien en
-  pesos. De paso, se corrigieron dos bugs preexistentes en el smoke test
-  (`tests/test_smoke.py`) que databan del commit `9be1995` y dejaban los
-  tests rotos.
+- *(sin commitear)* Precompletar "Tipo de Costo" / "Sub Tipo Costo" en
+  facturas de proveedores frecuentes, a partir de `mapeo_tipo_costo.json`
+  (nuevo archivo, 140 proveedores). Ver detalle en "Decisiones de diseño"
+  arriba.
+- *(sin commitear)* Facturas tipo C y del exterior: el impuesto de línea
+  ya no queda sin asignar (Odoo las rechazaba al confirmar). Ahora se les
+  asigna el impuesto "IVA No Corresponde" configurado en
+  `ODOO_IVA_NO_CORRESPONDE_TAX_ID` (nueva variable de `.env`); si no está
+  configurado, se advierte explícitamente en vez de fallar en silencio.
+- `ace42a2` Cargar facturas en USD en dólares en Odoo, sin convertir a
+  ARS: se les deja asociada la cotización BCRA de la fecha de emisión
+  (`res.currency.rate`) para que Odoo valúe bien en pesos. De paso, se
+  corrigieron dos bugs preexistentes en el smoke test
+  (`tests/test_smoke.py`) que databan del commit `9be1995`.
 - `9be1995` Rechazar comprobantes no fiscales y corregir carga de
   facturas complejas.
 - `baf0c92` Evitar duplicar items y adjuntar solo la copia original en
@@ -119,7 +194,15 @@ Para el detalle completo, `git log`.
 ## Próximos pasos posibles (pendiente, no iniciado)
 
 - Mapeo de productos/servicios recurrentes a cuentas contables
-  específicas por proveedor.
+  específicas por proveedor (el tipo/sub tipo de costo ya se resuelve
+  automáticamente, ver arriba; la cuenta contable sigue siendo siempre la
+  misma por defecto, `ODOO_DEFAULT_EXPENSE_ACCOUNT_ID`).
+- Revisar/ampliar `mapeo_tipo_costo.json` con los proveedores frecuentes
+  que quedaron afuera por tener historial inconsistente (ver advertencia
+  de "Tipo de costo / sub tipo de costo" arriba): Cooperativa Eléctrica de
+  Gral. Pico, M2M Data Global, Telefónica Móviles, Hologram, Google
+  Argentina, entre otros — ahí el tipo de costo depende del contexto de
+  cada factura, no solo del proveedor.
 - Lectura automática de una casilla de mail para disparar el
   procesamiento (Drive ya cubre el caso principal).
 - Conciliación automática con órdenes de compra en Odoo.

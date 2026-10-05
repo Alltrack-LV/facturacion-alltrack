@@ -1,0 +1,842 @@
+[
+  {
+    "cuit": "27-28544605-3",
+    "razon_social": "ABERASTURI MARIA CELESTE",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "ACEBAL ALINA",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": "30-71734513-0",
+    "razon_social": "ADMA DISTRIBUIDORA SRL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71313950-1",
+    "razon_social": "Agua Pureza Soluciones Hidricas SRL",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-70723634-1",
+    "razon_social": "AISPLAC S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71411562-2",
+    "razon_social": "ALLIN CARGO S.A.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "30-66328849-7",
+    "razon_social": "AMX ARGENTINA S.A.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Chips de Telefonia / M2M"
+  },
+  {
+    "cuit": "27-43542765-6",
+    "razon_social": "Andrioni Yanela",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Publicidad y Marketing"
+  },
+  {
+    "cuit": "30-71849201-3",
+    "razon_social": "ANGRY BULL SRL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71908941-7",
+    "razon_social": "ANKER INNOVATIONS S.R.L.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "4860621",
+    "razon_social": "Anthropic, PBC",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Servicios de IA"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Antonio David Riu",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Apple Inc.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
+    "cuit": "30-71856633-5",
+    "razon_social": "ARSINNO S.A",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": null,
+    "razon_social": "ASANA",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
+    "cuit": "20-21429640-4",
+    "razon_social": "AUDISIO JORGE SEBASTIAN",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Alquileres"
+  },
+  {
+    "cuit": null,
+    "razon_social": "AZCURRA BRIAN",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-43180166-4",
+    "razon_social": "BARINKA, GABRIEL LEONARDO",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "20-22281913-0",
+    "razon_social": "BERTONE ADRIAN",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Servicios de Internet"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Bitwarden Inc.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
+    "cuit": "20-32650738-6",
+    "razon_social": "BRANCA CRISTIAN EDUARDO",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Brian (Pisos Obra)",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-20885157-9",
+    "razon_social": "Brunengo Leonardo",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71054868-0",
+    "razon_social": "BULONERA MITRE S.A.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "33-70767506-9",
+    "razon_social": "BUSSPACK",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "23-26082184-9",
+    "razon_social": "Bustamante Víctor Daniel",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Alquileres"
+  },
+  {
+    "cuit": "20-38857520-5",
+    "razon_social": "Bustos Lucas Alexis",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": "30-71855141-9",
+    "razon_social": "CAMARA DE EMPRESAS DE RASTREO SATELITAL (CERSAT) ASOCIACION CIVIL",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Publicidad y Marketing"
+  },
+  {
+    "cuit": "80-15892993-8",
+    "razon_social": "CANVA PTY LTD",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
+    "cuit": "30-71460227-2",
+    "razon_social": "CASA PICK S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71850353-8",
+    "razon_social": "CAVEFLAG S.R.L.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Equipos AVL"
+  },
+  {
+    "cuit": "90842003",
+    "razon_social": "CHATGPT CO., LTD.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
+    "cuit": "20-33880874-8",
+    "razon_social": "COLAS JOSE MARIA",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": null,
+    "razon_social": "COMBUSTIBLE",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Combustible"
+  },
+  {
+    "cuit": "30-50003691-1",
+    "razon_social": "COMPAÑIA DE SEGUROS LA MERCANTIL ANDINA S.A.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Seguros"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Consumidor Final Anónimo",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": null,
+    "razon_social": "CORPICO - Cooperativa Regional de Electricidad de General Pico Limitada",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Energia Elecrica"
+  },
+  {
+    "cuit": null,
+    "razon_social": "CORPICO - Cooperativa Regional de Electricidad, Obras y Otros Servicios de General Pico Limitada",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Energia Elecrica"
+  },
+  {
+    "cuit": "30-67157196-3",
+    "razon_social": "CORRALON AILLA WINKA S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "33-69968545-9",
+    "razon_social": "CORREO ANDREANI S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+  },
+  {
+    "cuit": "30-71017365-2",
+    "razon_social": "DATTATEC.COM S.R.L.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Servicios de Hosting y Dominios"
+  },
+  {
+    "cuit": "30-71722424-4",
+    "razon_social": "DECOPORCELANATOS GROUP",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71518812-7",
+    "razon_social": "Distribuidora Miler SRL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71110132-9",
+    "razon_social": "ELECTRICIDAD AVELLANEDA S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71877112-5",
+    "razon_social": "Electro Center",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-58260502-1",
+    "razon_social": "ELECTROCOMPONENTES S.A.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71688985-4",
+    "razon_social": "ELETE CERAMICOS DE TEVES, PATRICIA GABRIELA Y TEVES, DARIO RAUL",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-20107136-5",
+    "razon_social": "EPIFANIO RAUL ALBERTO",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Estudio Contable Impositivo Riffaldi",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": null,
+    "razon_social": "ETCHEGORRY FABIANA S ADRIANA V Y SILVANOALEJANDRO S.H.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71912536-7",
+    "razon_social": "EVERFIBER S.R.L.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Equipamiento"
+  },
+  {
+    "cuit": null,
+    "razon_social": "EVOLUCIONATE SA",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "23-26507757-9",
+    "razon_social": "FERNANDEZ MARCELO GUILLERMO",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-38405484-7",
+    "razon_social": "FRANCO NICOLAS",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Equipamiento"
+  },
+  {
+    "cuit": "30-70848188-9",
+    "razon_social": "FULLENERGY ELECTRONICA S.R.L.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-50522763-4",
+    "razon_social": "GETTERSON ARGENTINA S.A.I.C.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "27-24743746-6",
+    "razon_social": "GONZALEZ LETICIA ERNESTINA",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Alquileres"
+  },
+  {
+    "cuit": "33-70958522-9",
+    "razon_social": "GOOGLE ARGENTINA S.R.L.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Servicios de Email Marketing"
+  },
+  {
+    "cuit": "20-31192578-5",
+    "razon_social": "Grassi Matias Eric",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Sistemas de Gestion/CRM/ERP"
+  },
+  {
+    "cuit": "33-71783591-9",
+    "razon_social": "GRUPO HOTELERO RV S.A.S.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "30-71586588-9",
+    "razon_social": "HIPERCOM SRL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Hologram, Inc.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Chips de Telefonia / M2M"
+  },
+  {
+    "cuit": null,
+    "razon_social": "HOLOGRAMA S.A.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Chips de Telefonia / M2M"
+  },
+  {
+    "cuit": "30-60572044-3",
+    "razon_social": "INARCO S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "LANGHOFF NICOLAS",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-22701205-7",
+    "razon_social": "Langhoff Ricardo Noberto Ariel",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": "20-33681844-4",
+    "razon_social": "LAVAGNINO JEREMIAS",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "LAVECHIA JOSE LUIS",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71602175-7",
+    "razon_social": "LE FABRIC S.A.S.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "20-29461068-6",
+    "razon_social": "Leonardo De Lorenzo",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-64218218-4",
+    "razon_social": "LINEA S. CAP I SECC IV",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "20-24743900-6",
+    "razon_social": "LOBOS SANTIAGO OSCAR",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-34231529-2",
+    "razon_social": "LUJAN MARMOLERIA De Ezequiel Erro",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "23-41710540-9",
+    "razon_social": "LUPO SALVADOR MATIAS GABRIEL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71780517-4",
+    "razon_social": "LUXONO",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "20-27861008-0",
+    "razon_social": "MACCHELLI GUILLERMO ANDRES",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71238192-9",
+    "razon_social": "Maderera Pampeana - De Zoppo Gustavo Marcelo y Zoppo Raúl H.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "0849620426",
+    "razon_social": "Mailjet SAS",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Servicios de Email Marketing"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Manantial de Vida",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "30-51604671-2",
+    "razon_social": "MANERA PEREZ Y COMPAÑIA S.A.C.I.I.F.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Vehículos"
+  },
+  {
+    "cuit": "30-52734182-1",
+    "razon_social": "MARTINEZ HERMANOS Y COMPAÑIA S.A.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "30-58724758-1",
+    "razon_social": "MATERIALES CENTRO S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-35184633-0",
+    "razon_social": "MAYORAL LEANDRO EZEQUIEL",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Equipamiento"
+  },
+  {
+    "cuit": "30-71841592-2",
+    "razon_social": "MEXZE GROUP S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "33-71688593-9",
+    "razon_social": "MI CASA Y YO S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-69356485-5",
+    "razon_social": "MINISTERIO DE HACIENDA Y FINANZAS",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Vehículos"
+  },
+  {
+    "cuit": "27-21374323-1",
+    "razon_social": "MIRANDA RUTH ELISABETH",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71696675-1",
+    "razon_social": "MONITOREO MAYORISTA S.R.L.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Monitoreo Mayorista"
+  },
+  {
+    "cuit": "20-95369091-9",
+    "razon_social": "MORENO VELEZ RODRIGO",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+  },
+  {
+    "cuit": "27-25021256-4",
+    "razon_social": "MURO MAGDALENA DIANA",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71775848-6",
+    "razon_social": "NCJ TECH SOLUTIONS S.R.L.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": "30-61530494-4",
+    "razon_social": "O. A. FERNANDEZ S.R.L",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71675955-1",
+    "razon_social": "PARADIGMA S.A.S.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71715491-2",
+    "razon_social": "PASTORUTTI S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Paz Elbio",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": null,
+    "razon_social": "PENSA GERARDO",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Seguros"
+  },
+  {
+    "cuit": "33-64335874-9",
+    "razon_social": "POLYTECH S.A.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "20-30857821-7",
+    "razon_social": "PROSPERI CARLOS ARIEL",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "30-69600674-8",
+    "razon_social": "PUENTE MONTAJES SRL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71886021-7",
+    "razon_social": "PWR ELECTRIC S.A.S.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "23-26172418-9",
+    "razon_social": "RADAVERO FEDERICO ALEJO",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-68705981-2",
+    "razon_social": "REDNET SRL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "27-22548640-4",
+    "razon_social": "RINALDI ANDREA FABIANA",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "20-23103893-1",
+    "razon_social": "RIVAS NELSON OMAR",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "20-07352594-3",
+    "razon_social": "RODRIGUEZ CARLOS OSVALDO V",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": null,
+    "razon_social": "RODRIGUEZ RAFAEL MATIAS",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": null,
+    "razon_social": "ROSSOTTO ANA MARIA",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Sabrina Paredes",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Sueldos"
+  },
+  {
+    "cuit": "30-64066640-0",
+    "razon_social": "SAMPAOLI Y GARCIA S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "SANITARIOS GATON",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-29906419-1",
+    "razon_social": "SANTAMARIA EMANUEL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "20-23406290-6",
+    "razon_social": "SCHEER ARIEL NESTOR",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": null,
+    "razon_social": "SCHPETTER NICOLAS",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-70978731-0",
+    "razon_social": "SEGNALETICA S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "20-28446252-2",
+    "razon_social": "SERENO PABLO SEBASTIAN",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-53639325-7",
+    "razon_social": "SEYCO SACIF",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-71871149-1",
+    "razon_social": "SG HIERROS SRL",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71881865-2",
+    "razon_social": "SHEFA INTERNACIONAL",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "30-70797502-0",
+    "razon_social": "SOLUTION BOX S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "27-31192568-2",
+    "razon_social": "STAGNARO NOELIA NANCY",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Publicidad y Marketing"
+  },
+  {
+    "cuit": "30-71754087-1",
+    "razon_social": "STARLINK ARGENTINA S.R.L.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Suscripción Starlink"
+  },
+  {
+    "cuit": "20-07367665-8",
+    "razon_social": "Sucesión de Parini Ángel Francisco",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Alquileres"
+  },
+  {
+    "cuit": "30-71895423-8",
+    "razon_social": "SUPERARG S.A.S.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "30-71407805-0",
+    "razon_social": "TAKSA S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+  },
+  {
+    "cuit": "30-63945373-8",
+    "razon_social": "TELECOM ARGENTINA S.A.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Chips de Telefonia / M2M"
+  },
+  {
+    "cuit": "30-70945752-3",
+    "razon_social": "TENDEX S.A.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Equipamiento"
+  },
+  {
+    "cuit": null,
+    "razon_social": "TORRES MARIA DE LOS ANGELES",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Expensas"
+  },
+  {
+    "cuit": "30-67155923-8",
+    "razon_social": "TRANSPORTES BRINATTI S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+  },
+  {
+    "cuit": "30-71696653-0",
+    "razon_social": "Udachi Srl",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": "20-29309432-3",
+    "razon_social": "UGHETTI DANIEL ORLANDO",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "33-71839979-9",
+    "razon_social": "URESHI GROUP S.A.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Equipamiento"
+  },
+  {
+    "cuit": "20-32578245-6",
+    "razon_social": "VELASCO CRISTIAN ADRIAN",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Vehículos"
+  },
+  {
+    "cuit": "30-64392215-7",
+    "razon_social": "VIA BARILOCHE S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+  },
+  {
+    "cuit": "33-71104306-9",
+    "razon_social": "VIA CARGO S.A.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Logistica"
+  },
+  {
+    "cuit": "20-33526882-3",
+    "razon_social": "VIDELA GILETTA EMANUEL JOSE",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": null,
+    "razon_social": "VIVERO MOBILE",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Varios de Funcionamiento"
+  },
+  {
+    "cuit": "5348816",
+    "razon_social": "Whatsapp LLC",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
+    "cuit": "23-39476365-9",
+    "razon_social": "YOB LUCIANO",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Equipamiento"
+  },
+  {
+    "cuit": "30-71840392-4",
+    "razon_social": "YOU CHOOSE S. A. S.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Insumos Varios"
+  },
+  {
+    "cuit": null,
+    "razon_social": "Z ELECTRICIDAD S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  }
+]

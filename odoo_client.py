@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import difflib
+import json
 import logging
 import xmlrpc.client
 from dataclasses import dataclass, field
@@ -102,6 +103,20 @@ _ORIGEN_DRIVE_A_VALOR_ODOO = {
 _UMBRAL_SIMILITUD_NOMBRE_PROVEEDOR = 0.85
 
 
+# Archivo con el mapeo proveedor (CUIT y/o razón social) -> tipo y sub tipo
+# de costo habitual (ver mapeo_tipo_costo.json en la raíz del proyecto).
+# Se usa para precompletar esos campos en facturas de proveedores
+# frecuentes y evitar reclasificar a mano cada vez. Como la factura
+# siempre queda en borrador, un match incorrecto se corrige en la
+# revisión humana antes de confirmar, igual que cualquier otro dato
+# extraído por la IA.
+_RUTA_MAPEO_TIPO_COSTO = Path(__file__).parent / "mapeo_tipo_costo.json"
+_CAMPO_TIPO_COSTO = "x_studio_costo_tipo"
+_CAMPO_SUB_TIPO_COSTO = "x_studio_sub_tipo_costo_1"
+_MODELO_TIPO_COSTO = "x_costo_categoria"
+_MODELO_SUB_TIPO_COSTO = "x_costo_sub_categoria"
+
+
 def _formatear_numero_documento(punto_venta, numero_comprobante) -> str:
     """Formato PPPPP-NNNNNNNN (punto de venta a 5 dígitos, número a 8),
     que es lo que espera el campo l10n_latam_document_number de Odoo (solo
@@ -142,6 +157,8 @@ class OdooClient:
         self._campo_responsabilidad_cache = None  # None = no resuelto; False = no existe; tuple = (campo, modelo)
         self._responsabilidad_id_cache: Dict[tuple, Optional[int]] = {}
         self._proveedores_cache: Optional[List[tuple[int, str]]] = None
+        self._mapeo_tipo_costo: Optional[List[dict]] = None
+        self._tipo_costo_id_cache: Dict[tuple, Optional[int]] = {}
 
     # ------------------------------------------------------------------ #
     # Conexión
@@ -357,6 +374,87 @@ class OdooClient:
         return partner_id, True
 
     # ------------------------------------------------------------------ #
+    # Tipo de costo / sub tipo de costo
+    # ------------------------------------------------------------------ #
+    def _mapeo_tipo_costo_cargado(self) -> List[dict]:
+        if self._mapeo_tipo_costo is None:
+            if _RUTA_MAPEO_TIPO_COSTO.exists():
+                with open(_RUTA_MAPEO_TIPO_COSTO, encoding="utf-8") as f:
+                    self._mapeo_tipo_costo = json.load(f)
+            else:
+                self._mapeo_tipo_costo = []
+        return self._mapeo_tipo_costo
+
+    def _buscar_entrada_tipo_costo(self, datos: DatosFactura) -> Optional[dict]:
+        """Busca en mapeo_tipo_costo.json la entrada del proveedor de esta
+        factura: por CUIT (prioridad, mismo criterio que
+        buscar_o_crear_proveedor) y, si no matchea, por similitud de razón
+        social (mismo umbral que se usa para no duplicar proveedores)."""
+        entradas = self._mapeo_tipo_costo_cargado()
+        if not entradas:
+            return None
+
+        if datos.proveedor_cuit:
+            cuit_sin_guiones = datos.proveedor_cuit.replace("-", "")
+            for entrada in entradas:
+                cuit_entrada = entrada.get("cuit")
+                if cuit_entrada and cuit_entrada.replace("-", "") == cuit_sin_guiones:
+                    return entrada
+
+        nombre_norm = datos.proveedor_razon_social.strip().lower()
+        mejor_entrada = None
+        mejor_ratio = 0.0
+        for entrada in entradas:
+            ratio = difflib.SequenceMatcher(None, nombre_norm, entrada["razon_social"].strip().lower()).ratio()
+            if ratio > mejor_ratio:
+                mejor_ratio = ratio
+                mejor_entrada = entrada
+        if mejor_entrada is not None and mejor_ratio >= _UMBRAL_SIMILITUD_NOMBRE_PROVEEDOR:
+            return mejor_entrada
+        return None
+
+    def _resolver_id_por_nombre(self, modelo: str, nombre: str) -> Optional[int]:
+        """x_costo_categoria y x_costo_sub_categoria son modelos custom de
+        Odoo Studio: su campo de descripción no es 'name' sino 'x_name'."""
+        clave = (modelo, nombre)
+        if clave in self._tipo_costo_id_cache:
+            return self._tipo_costo_id_cache[clave]
+        resultados = self._execute(modelo, "search", [("x_name", "=", nombre)], limit=1)
+        resultado_id = resultados[0] if resultados else None
+        if resultado_id is None:
+            logger.warning(
+                "No se encontró '%s' en %s para completar tipo/sub tipo de costo; revisar mapeo_tipo_costo.json.",
+                nombre, modelo,
+            )
+        self._tipo_costo_id_cache[clave] = resultado_id
+        return resultado_id
+
+    def _valores_tipo_costo(self, datos: DatosFactura) -> dict:
+        """Si el proveedor de la factura está en mapeo_tipo_costo.json,
+        devuelve los valores para precompletar 'Tipo de Costo' y 'Sub Tipo
+        Costo' (campos Studio de account.move). Si el proveedor no está
+        mapeado, o esos campos no existen en esta instancia de Odoo, no
+        hace nada: queda para completar a mano como hasta ahora."""
+        entrada = self._buscar_entrada_tipo_costo(datos)
+        if entrada is None:
+            return {}
+        if not self._campo_existe("account.move", _CAMPO_TIPO_COSTO) or not self._campo_existe(
+            "account.move", _CAMPO_SUB_TIPO_COSTO
+        ):
+            return {}
+
+        valores: dict = {}
+        if entrada.get("tipo_costo"):
+            tipo_id = self._resolver_id_por_nombre(_MODELO_TIPO_COSTO, entrada["tipo_costo"])
+            if tipo_id:
+                valores[_CAMPO_TIPO_COSTO] = tipo_id
+        if entrada.get("sub_tipo_costo"):
+            sub_id = self._resolver_id_por_nombre(_MODELO_SUB_TIPO_COSTO, entrada["sub_tipo_costo"])
+            if sub_id:
+                valores[_CAMPO_SUB_TIPO_COSTO] = sub_id
+        return valores
+
+    # ------------------------------------------------------------------ #
     # Impuestos / moneda
     # ------------------------------------------------------------------ #
     def buscar_impuesto_compra(self, alicuota: float) -> Optional[int]:
@@ -384,6 +482,18 @@ class OdooClient:
             logger.warning("No se encontró impuesto de compra al %s%% en Odoo", alicuota)
         self._tax_cache[clave] = tax_id
         return tax_id
+
+    @staticmethod
+    def _factura_sin_iva_discriminado(datos: DatosFactura) -> bool:
+        """Facturas C y facturas/comprobantes del exterior no discriminan
+        IVA (alícuota 0 en todos sus ítems). La localización argentina
+        igual exige que cada línea tenga asignado un impuesto del grupo
+        IVA, y para estos casos tiene que ser específicamente "IVA No
+        Corresponde" (no "Exento" ni "No Gravado": Odoo rechaza la factura
+        si el impuesto no corresponde al tipo de comprobante)."""
+        letra = (datos.letra or "").strip().lower()
+        tipo = (datos.tipo_comprobante or "").strip().lower()
+        return letra == "c" or "exterior" in tipo
 
     def buscar_moneda(self, codigo: str) -> Optional[int]:
         codigo = (codigo or "ARS").upper()
@@ -676,10 +786,16 @@ class OdooClient:
         ):
             self._asegurar_cotizacion_bcra(moneda_id, datos.fecha_emision, datos.cotizacion, advertencias)
 
+        sin_iva_discriminado = self._factura_sin_iva_discriminado(datos)
+
         lineas = []
         for item in datos.items:
             tax_id = self.buscar_impuesto_compra(item.alicuota_iva)
-            if tax_id is None and item.alicuota_iva != 0:
+            if tax_id is None and item.alicuota_iva == 0 and sin_iva_discriminado:
+                tax_id = self.cfg.odoo_iva_no_corresponde_tax_id
+                if tax_id is None:
+                    lineas_sin_impuesto.append(item.descripcion)
+            elif tax_id is None and item.alicuota_iva != 0:
                 lineas_sin_impuesto.append(item.descripcion)
 
             linea = {
@@ -706,7 +822,20 @@ class OdooClient:
             }
             if self.cfg.odoo_default_expense_account_id:
                 linea["account_id"] = self.cfg.odoo_default_expense_account_id
+            if sin_iva_discriminado:
+                if self.cfg.odoo_iva_no_corresponde_tax_id:
+                    linea["tax_ids"] = [(6, 0, [self.cfg.odoo_iva_no_corresponde_tax_id])]
+                else:
+                    lineas_sin_impuesto.append(linea["name"])
             lineas.append((0, 0, linea))
+
+        if sin_iva_discriminado and not self.cfg.odoo_iva_no_corresponde_tax_id:
+            advertencias.append(
+                "Es una factura tipo C o del exterior (no discrimina IVA), pero no está configurado "
+                "ODOO_IVA_NO_CORRESPONDE_TAX_ID en el .env: los ítems quedaron sin impuesto asignado y "
+                "la localización argentina va a rechazar la factura al confirmarla. Asigná el impuesto "
+                "'IVA No Corresponde' a mano en esta factura y configurá esa variable para que no vuelva a pasar."
+            )
 
         # "Otros tributos" / percepciones: en las facturas argentinas es un
         # importe aparte de los ítems y del IVA (IIBB, tasas municipales,
@@ -796,6 +925,7 @@ class OdooClient:
                 )
 
         valores_factura.update(self._valores_l10n_ar(datos))
+        valores_factura.update(self._valores_tipo_costo(datos))
 
         invoice_id = self._execute("account.move", "create", valores_factura)
         logger.info("Factura creada en borrador: id=%s (%s)", invoice_id, referencia or nombre_archivo)
