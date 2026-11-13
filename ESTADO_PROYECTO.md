@@ -6,7 +6,7 @@
 > que se hacen cambios relevantes. Para instalación/uso paso a paso, ver
 > `README.md`. Para un resumen de una línea, ver `leeme.txt`.
 
-Última actualización: 2026-10-05.
+Última actualización: 2026-11-13.
 
 ## Qué es
 
@@ -97,12 +97,22 @@ Carpetas de trabajo (locales, no versionadas): `entrada/`, `procesadas/`
   emisión (cae a solo proveedor+número si no hay fecha legible).
 - Con la localización argentina, toda línea de factura necesita un
   impuesto del grupo IVA asignado (incluso al 0%) para poder confirmarse
-  en Odoo. Las facturas tipo C y las facturas/comprobantes del exterior
-  no discriminan IVA (alícuota 0), así que se les asigna específicamente
-  el impuesto "IVA No Corresponde" configurado en
-  `ODOO_IVA_NO_CORRESPONDE_TAX_ID` — nunca se deja el campo sin asignar,
-  porque Odoo rechaza la factura al confirmarla. Si esa variable no está
-  configurada, se advierte en vez de fallar en silencio.
+  en Odoo. Nunca se deja una línea sin impuesto asignado, porque Odoo
+  rechaza la factura al confirmarla:
+  - **Facturas tipo C y facturas/comprobantes de proveedores del
+    exterior**: no discriminan IVA, así que se les fuerza el impuesto
+    "IVA No Corresponde" (`ODOO_IVA_NO_CORRESPONDE_TAX_ID`) en **todas**
+    sus líneas, sin importar qué alícuota haya extraído la IA (podría
+    venir mal leída, o ser el IVA/VAT de otro país — no se usa para
+    buscar un impuesto local).
+  - **Facturas locales (A/B)**: se busca el impuesto de compra que
+    matchee la alícuota de cada línea; si Odoo no tiene uno configurado
+    para esa alícuota (o no se detectaron ítems en la factura), esa
+    línea también usa "IVA No Corresponde" como respaldo en vez de
+    quedar sin impuesto.
+  - Si `ODOO_IVA_NO_CORRESPONDE_TAX_ID` no está configurado, se advierte
+    explícitamente (`advertencias`, y además cada línea afectada queda
+    en `lineas_sin_impuesto_detectado`) en vez de fallar en silencio.
 - Campos dudosos: la IA los deja en blanco + advertencia, nunca inventa
   un valor (mismo criterio para USD→ARS si no se puede determinar la
   cotización con confianza).
@@ -165,15 +175,19 @@ Carpetas de trabajo (locales, no versionadas): `entrada/`, `procesadas/`
 
 ## Historial reciente (commits más recientes primero)
 
-- *(sin commitear)* Precompletar "Tipo de Costo" / "Sub Tipo Costo" en
-  facturas de proveedores frecuentes, a partir de `mapeo_tipo_costo.json`
-  (nuevo archivo, 140 proveedores). Ver detalle en "Decisiones de diseño"
-  arriba.
-- *(sin commitear)* Facturas tipo C y del exterior: el impuesto de línea
-  ya no queda sin asignar (Odoo las rechazaba al confirmar). Ahora se les
-  asigna el impuesto "IVA No Corresponde" configurado en
-  `ODOO_IVA_NO_CORRESPONDE_TAX_ID` (nueva variable de `.env`); si no está
-  configurado, se advierte explícitamente en vez de fallar en silencio.
+- *(sin commitear)* Ampliar la asignación de "IVA No Corresponde": ahora
+  se fuerza en **todas** las líneas de facturas de proveedores del
+  exterior/tipo C (antes solo en las de alícuota 0), y además se usa
+  como respaldo en facturas locales cuando una línea no matchea ningún
+  impuesto de compra configurado en Odoo (antes esas líneas quedaban sin
+  impuesto, con solo una advertencia). Ver detalle en "Decisiones de
+  diseño" arriba. Se agregaron 2 casos nuevos al smoke test
+  (`tests/test_smoke.py`).
+- `bd49f80` Precompletar "Tipo de Costo" / "Sub Tipo Costo" en facturas de
+  proveedores frecuentes, a partir de `mapeo_tipo_costo.json` (140
+  proveedores), y asignar "IVA No Corresponde" (vía
+  `ODOO_IVA_NO_CORRESPONDE_TAX_ID`) en facturas tipo C/exterior para que
+  no queden sin impuesto. Ver detalle en "Decisiones de diseño" arriba.
 - `ace42a2` Cargar facturas en USD en dólares en Odoo, sin convertir a
   ARS: se les deja asociada la cotización BCRA de la fecha de emisión
   (`res.currency.rate`) para que Odoo valúe bien en pesos. De paso, se

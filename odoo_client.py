@@ -790,12 +790,22 @@ class OdooClient:
 
         lineas = []
         for item in datos.items:
-            tax_id = self.buscar_impuesto_compra(item.alicuota_iva)
-            if tax_id is None and item.alicuota_iva == 0 and sin_iva_discriminado:
+            if sin_iva_discriminado:
+                # Factura tipo C o de proveedor del exterior: nunca
+                # discriminan IVA, así que se fuerza "IVA No Corresponde" en
+                # todas sus líneas sin importar qué alícuota haya extraído
+                # la IA (podría venir mal leída o ser el IVA/VAT de otro país).
                 tax_id = self.cfg.odoo_iva_no_corresponde_tax_id
+            else:
+                tax_id = self.buscar_impuesto_compra(item.alicuota_iva)
                 if tax_id is None:
-                    lineas_sin_impuesto.append(item.descripcion)
-            elif tax_id is None and item.alicuota_iva != 0:
+                    # No hay en Odoo un impuesto de compra configurado para
+                    # esa alícuota: en vez de dejar la línea sin impuesto (la
+                    # localización argentina rechaza la factura al
+                    # confirmarla), se usa "IVA No Corresponde" como
+                    # impuesto de reemplazo para que quede confirmable.
+                    tax_id = self.cfg.odoo_iva_no_corresponde_tax_id
+            if tax_id is None:
                 lineas_sin_impuesto.append(item.descripcion)
 
             linea = {
@@ -822,19 +832,26 @@ class OdooClient:
             }
             if self.cfg.odoo_default_expense_account_id:
                 linea["account_id"] = self.cfg.odoo_default_expense_account_id
-            if sin_iva_discriminado:
-                if self.cfg.odoo_iva_no_corresponde_tax_id:
-                    linea["tax_ids"] = [(6, 0, [self.cfg.odoo_iva_no_corresponde_tax_id])]
-                else:
-                    lineas_sin_impuesto.append(linea["name"])
+            # Sin ítems detectados no hay alícuota que buscar: se usa
+            # directamente "IVA No Corresponde" (mismo criterio que una
+            # línea normal sin impuesto encontrado, más abajo).
+            if self.cfg.odoo_iva_no_corresponde_tax_id:
+                linea["tax_ids"] = [(6, 0, [self.cfg.odoo_iva_no_corresponde_tax_id])]
+            else:
+                lineas_sin_impuesto.append(linea["name"])
             lineas.append((0, 0, linea))
 
-        if sin_iva_discriminado and not self.cfg.odoo_iva_no_corresponde_tax_id:
+        if lineas_sin_impuesto and not self.cfg.odoo_iva_no_corresponde_tax_id:
+            motivo = (
+                "Es una factura tipo C o del exterior (no discrimina IVA)"
+                if sin_iva_discriminado
+                else "No se encontró en Odoo un impuesto de compra que matchee la alícuota de algunas líneas"
+            )
             advertencias.append(
-                "Es una factura tipo C o del exterior (no discrimina IVA), pero no está configurado "
-                "ODOO_IVA_NO_CORRESPONDE_TAX_ID en el .env: los ítems quedaron sin impuesto asignado y "
-                "la localización argentina va a rechazar la factura al confirmarla. Asigná el impuesto "
-                "'IVA No Corresponde' a mano en esta factura y configurá esa variable para que no vuelva a pasar."
+                f"{motivo}, pero no está configurado ODOO_IVA_NO_CORRESPONDE_TAX_ID en el .env: los ítems "
+                "quedaron sin impuesto asignado y la localización argentina va a rechazar la factura al "
+                "confirmarla. Asigná el impuesto 'IVA No Corresponde' a mano en esta factura y configurá esa "
+                "variable para que no vuelva a pasar."
             )
 
         # "Otros tributos" / percepciones: en las facturas argentinas es un

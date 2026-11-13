@@ -220,5 +220,77 @@ def test_flujo_completo():
         print(f"  -> invoice_id simulado: {resultado.invoice_id}, ref: {move['ref']}")
 
 
+def test_factura_exterior_fuerza_iva_no_corresponde():
+    """Proveedor del exterior: TODAS las líneas deben llevar 'IVA No
+    Corresponde' aunque la IA haya extraído una alícuota no nula (ej. VAT
+    de otro país), sin importar si esa alícuota matchearía algún impuesto
+    de compra en Odoo."""
+    config = _config_de_prueba()
+    config.odoo_iva_no_corresponde_tax_id = 999
+    cliente = OdooClient(config)
+
+    fake_execute = FakeExecuteKw()
+    cliente._common = FakeCommon()
+    cliente._models = type("FakeModels", (), {"execute_kw": staticmethod(fake_execute)})()
+    cliente.conectar()
+
+    datos = _factura_de_prueba()
+    datos.tipo_comprobante = "Invoice (proveedor del exterior)"
+    datos.letra = None
+    datos.moneda = "USD"
+    datos.cotizacion = 1000
+    for item in datos.items:
+        item.alicuota_iva = 21  # llega con alícuota no nula, no debe usarse
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta_pdf = Path(tmp) / "factura_exterior.pdf"
+        ruta_pdf.write_bytes(b"%PDF-1.4 contenido de prueba")
+
+        resultado = cliente.crear_factura_borrador(datos, ruta_pdf)
+        move = fake_execute.moves[resultado.invoice_id]
+        for _, _, linea in move["invoice_line_ids"]:
+            assert linea["tax_ids"] == [(6, 0, [999])]
+        assert resultado.lineas_sin_impuesto_detectado == []
+
+    print("OK: factura del exterior fuerza 'IVA No Corresponde' en todas las líneas.")
+
+
+def test_factura_local_sin_impuesto_matcheado_usa_iva_no_corresponde():
+    """Factura local (A/B) con una alícuota que no matchea ningún impuesto
+    de compra activo en Odoo: en vez de quedar sin impuesto, debe usar
+    'IVA No Corresponde' como respaldo."""
+    config = _config_de_prueba()
+    config.odoo_iva_no_corresponde_tax_id = 999
+    cliente = OdooClient(config)
+
+    fake_execute = FakeExecuteKw()
+    original_call = fake_execute.__call__
+
+    def _sin_impuesto_matcheado(db, uid, key, model, method, args, kwargs=None):
+        if model == "account.tax" and method == "search":
+            return []
+        return original_call(db, uid, key, model, method, args, kwargs)
+
+    cliente._common = FakeCommon()
+    cliente._models = type("FakeModels", (), {"execute_kw": staticmethod(_sin_impuesto_matcheado)})()
+    cliente.conectar()
+
+    datos = _factura_de_prueba()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta_pdf = Path(tmp) / "factura_local.pdf"
+        ruta_pdf.write_bytes(b"%PDF-1.4 contenido de prueba")
+
+        resultado = cliente.crear_factura_borrador(datos, ruta_pdf)
+        move = fake_execute.moves[resultado.invoice_id]
+        for _, _, linea in move["invoice_line_ids"]:
+            assert linea["tax_ids"] == [(6, 0, [999])]
+        assert resultado.lineas_sin_impuesto_detectado == []
+
+    print("OK: factura local sin impuesto matcheado usa 'IVA No Corresponde' como respaldo.")
+
+
 if __name__ == "__main__":
     test_flujo_completo()
+    test_factura_exterior_fuerza_iva_no_corresponde()
+    test_factura_local_sin_impuesto_matcheado_usa_iva_no_corresponde()
