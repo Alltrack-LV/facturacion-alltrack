@@ -88,6 +88,7 @@ class Config:
     odoo_default_expense_account_id: Optional[int]
     odoo_percepciones_account_id: Optional[int]
     odoo_iva_no_corresponde_tax_id: Optional[int]
+    odoo_iva_no_gravado_tax_id: Optional[int]
     odoo_default_journal_id: Optional[int]
     odoo_enable_l10n_ar: bool
 
@@ -122,6 +123,7 @@ class Config:
             odoo_default_expense_account_id=_opcional_int("ODOO_DEFAULT_EXPENSE_ACCOUNT_ID"),
             odoo_percepciones_account_id=_opcional_int("ODOO_PERCEPCIONES_ACCOUNT_ID"),
             odoo_iva_no_corresponde_tax_id=_opcional_int("ODOO_IVA_NO_CORRESPONDE_TAX_ID"),
+            odoo_iva_no_gravado_tax_id=_opcional_int("ODOO_IVA_NO_GRAVADO_TAX_ID"),
             odoo_default_journal_id=_opcional_int("ODOO_DEFAULT_JOURNAL_ID"),
             odoo_enable_l10n_ar=_opcional_bool("ODOO_ENABLE_L10N_AR", True),
             anthropic_api_key=_obligatoria("ANTHROPIC_API_KEY"),
