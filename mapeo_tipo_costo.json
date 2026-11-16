@@ -217,6 +217,12 @@
   },
   {
     "cuit": null,
+    "razon_social": "CORPICO",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Energia Elecrica"
+  },
+  {
+    "cuit": null,
     "razon_social": "CORPICO - Cooperativa Regional de Electricidad de General Pico Limitada",
     "tipo_costo": "Costo Directo",
     "sub_tipo_costo": "Energia Elecrica"

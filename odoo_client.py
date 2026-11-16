@@ -103,6 +103,32 @@ _ORIGEN_DRIVE_A_VALOR_ODOO = {
 _UMBRAL_SIMILITUD_NOMBRE_PROVEEDOR = 0.85
 
 
+# Proveedores cuyo nombre varía demasiado entre facturas (abreviado, con/sin
+# "Obras y Otros Servicios", mal leído por la IA, etc.) como para que el
+# umbral de similitud de arriba los detecte siempre como el mismo proveedor
+# (ej. "CORPICO" a secas vs la razón social completa da ~15% de similitud).
+# Para estos casos se fuerza una única razón social canónica antes de
+# buscar/crear el proveedor en Odoo, en vez de depender del matching
+# genérico. Clave: substring (en minúsculas) que debe estar en el nombre
+# extraído por la IA; valor: (razón social canónica, substring que si está
+# presente excluye el match -- para no confundir con una empresa distinta
+# que comparte parte del nombre).
+_RAZON_SOCIAL_CANONICA_POR_ALIAS = {
+    "corpico": (
+        "COOPERATIVA REGIONAL DE ELECTRICIDAD. OBRAS Y OTROS SERVICIOS DE GENERAL PICO LIMITADA",
+        "comunicaciones",
+    ),
+}
+
+
+def _normalizar_razon_social(nombre: str) -> str:
+    nombre_norm = nombre.strip().lower()
+    for alias, (canonica, excluye) in _RAZON_SOCIAL_CANONICA_POR_ALIAS.items():
+        if alias in nombre_norm and excluye not in nombre_norm:
+            return canonica
+    return nombre
+
+
 # Archivo con el mapeo proveedor (CUIT y/o razón social) -> tipo y sub tipo
 # de costo habitual (ver mapeo_tipo_costo.json en la raíz del proyecto).
 # Se usa para precompletar esos campos en facturas de proveedores
@@ -323,6 +349,8 @@ class OdooClient:
         nombre contra los proveedores ya cargados (para no duplicar
         proveedores por variaciones menores de razón social entre
         facturas del mismo proveedor)."""
+        razon_social = _normalizar_razon_social(datos.proveedor_razon_social)
+
         partner_id = None
         if datos.proveedor_cuit:
             resultados = self._execute(
@@ -335,7 +363,7 @@ class OdooClient:
                 partner_id = resultados[0]
 
         if partner_id is None and not datos.proveedor_cuit:
-            partner_id = self._buscar_proveedor_por_nombre_similar(datos.proveedor_razon_social)
+            partner_id = self._buscar_proveedor_por_nombre_similar(razon_social)
 
         if partner_id is not None:
             self._completar_responsabilidad_si_falta(partner_id, datos)
@@ -343,12 +371,12 @@ class OdooClient:
 
         if not self.cfg.crear_proveedor_si_no_existe:
             raise OdooError(
-                f"No se encontró el proveedor '{datos.proveedor_razon_social}' "
+                f"No se encontró el proveedor '{razon_social}' "
                 f"(CUIT {datos.proveedor_cuit}) en Odoo y CREAR_PROVEEDOR_SI_NO_EXISTE está en false."
             )
 
         valores = {
-            "name": datos.proveedor_razon_social,
+            "name": razon_social,
             "supplier_rank": 1,
             "company_type": "company",
         }
@@ -368,9 +396,9 @@ class OdooClient:
                 valores[campo_responsabilidad[0]] = responsabilidad_id
 
         partner_id = self._execute("res.partner", "create", valores)
-        logger.info("Proveedor creado: %s (id=%s)", datos.proveedor_razon_social, partner_id)
+        logger.info("Proveedor creado: %s (id=%s)", razon_social, partner_id)
         if self._proveedores_cache is not None:
-            self._proveedores_cache.append((partner_id, datos.proveedor_razon_social))
+            self._proveedores_cache.append((partner_id, razon_social))
         return partner_id, True
 
     # ------------------------------------------------------------------ #
@@ -701,8 +729,8 @@ class OdooClient:
         }
         if cuenta:
             linea_ajuste["account_id"] = cuenta
-        if self.cfg.odoo_percepciones_tax_id:
-            linea_ajuste["tax_ids"] = [(6, 0, [self.cfg.odoo_percepciones_tax_id])]
+        if self.cfg.odoo_iva_no_corresponde_tax_id:
+            linea_ajuste["tax_ids"] = [(6, 0, [self.cfg.odoo_iva_no_corresponde_tax_id])]
 
         nota = (
             f"El total calculado a partir de los ítems (${total_odoo:,.2f}) no coincidía con el importe_total "
@@ -861,14 +889,11 @@ class OdooClient:
         #
         # OJO: la localización argentina exige que toda línea tenga asignado
         # un impuesto del grupo "IVA" (incluso si es al 0%), y además valida
-        # que sea el tipo correcto según el comprobante (no cualquier 0%
-        # sirve: "No Gravado", "Exento" y "No Aplicable" son cosas distintas
-        # y Odoo rechaza la que no corresponda). Por eso NO lo adivinamos:
-        # se usa el impuesto que vos configures en ODOO_PERCEPCIONES_TAX_ID
-        # (buscá en tu Odoo cuál usan las facturas de proveedor para este
-        # concepto y poné su ID ahí). Si no está configurado, la línea queda
-        # sin impuesto y advertimos para que lo completes a mano antes de
-        # confirmar.
+        # que sea el tipo correcto según el comprobante. Por decisión del
+        # negocio, esta línea siempre usa "IVA No Corresponde" (mismo
+        # impuesto que los ítems sin IVA discriminado): no se discrimina
+        # IVA sobre percepciones/tributos de terceros, así que no corresponde
+        # asignarle ninguna alícuota real.
         if datos.percepciones:
             cuenta_percepciones = (
                 self.cfg.odoo_percepciones_account_id or self.cfg.odoo_default_expense_account_id
@@ -880,16 +905,14 @@ class OdooClient:
             }
             if cuenta_percepciones:
                 linea_percepciones["account_id"] = cuenta_percepciones
-            if self.cfg.odoo_percepciones_tax_id:
-                linea_percepciones["tax_ids"] = [(6, 0, [self.cfg.odoo_percepciones_tax_id])]
+            if self.cfg.odoo_iva_no_corresponde_tax_id:
+                linea_percepciones["tax_ids"] = [(6, 0, [self.cfg.odoo_iva_no_corresponde_tax_id])]
             else:
                 advertencias.append(
                     "La línea 'Otros tributos / percepciones' quedó sin impuesto asignado. "
                     "En Odoo con localización argentina, toda línea necesita un impuesto del grupo IVA "
-                    "(incluso al 0%) para poder confirmarse. Asignalo a mano en esta factura y, para que "
-                    "no vuelva a pasar, configurá ODOO_PERCEPCIONES_TAX_ID en el .env con el ID del "
-                    "impuesto correcto (contabilidad → configuración → impuestos, mirá la URL del que "
-                    "corresponda)."
+                    "(incluso al 0%) para poder confirmarse. Asignalo a mano en esta factura y configurá "
+                    "ODOO_IVA_NO_CORRESPONDE_TAX_ID en el .env para que no vuelva a pasar."
                 )
             lineas.append((0, 0, linea_percepciones))
 

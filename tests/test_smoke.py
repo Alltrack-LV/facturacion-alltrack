@@ -112,7 +112,6 @@ def _config_de_prueba() -> Config:
         odoo_api_key="fake_key",
         odoo_default_expense_account_id=555,
         odoo_percepciones_account_id=None,
-        odoo_percepciones_tax_id=None,
         odoo_iva_no_corresponde_tax_id=None,
         odoo_default_journal_id=None,
         odoo_enable_l10n_ar=True,
