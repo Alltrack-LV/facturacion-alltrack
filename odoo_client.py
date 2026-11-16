@@ -518,10 +518,17 @@ class OdooClient:
         igual exige que cada línea tenga asignado un impuesto del grupo
         IVA, y para estos casos tiene que ser específicamente "IVA No
         Corresponde" (no "Exento" ni "No Gravado": Odoo rechaza la factura
-        si el impuesto no corresponde al tipo de comprobante)."""
+        si el impuesto no corresponde al tipo de comprobante).
+
+        Las facturas del exterior no siempre dicen "exterior" en el tipo de
+        comprobante que lee la IA (ej. Anthropic/Hologram: "Invoice/Receipt",
+        en inglés) -- por eso también se las detecta por estar en una moneda
+        distinta de ARS, que es una señal mucho más confiable de que no es
+        un comprobante con formato AFIP argentino."""
         letra = (datos.letra or "").strip().lower()
         tipo = (datos.tipo_comprobante or "").strip().lower()
-        return letra == "c" or "exterior" in tipo
+        moneda = (datos.moneda or "ARS").strip().upper()
+        return letra == "c" or "exterior" in tipo or moneda != "ARS"
 
     def buscar_moneda(self, codigo: str) -> Optional[int]:
         codigo = (codigo or "ARS").upper()
@@ -661,6 +668,8 @@ class OdooClient:
         if not self._campo_existe("account.move", "l10n_latam_document_type_id"):
             return {}
 
+        valores: dict = {}
+
         codigo = datos.codigo_afip_comprobante.strip() if datos.codigo_afip_comprobante else None
 
         if not codigo:
@@ -669,35 +678,45 @@ class OdooClient:
             tipo_base = clave[0].split(" ")[0] if "nota" not in clave[0] else " ".join(clave[0].split(" ")[:3])
             codigo = _CODIGOS_AFIP.get((tipo_base, clave[1])) or _CODIGOS_AFIP.get(clave)
 
-        if not codigo:
-            return {}
-
-        try:
-            # Odoo puede guardar el código con o sin cero a la izquierda
-            # ("01" vs "1"); probamos ambas variantes.
-            variantes_codigo = {codigo, codigo.lstrip("0") or "0"}
-            doc_type = self._execute(
-                "l10n_latam.document.type", "search", [("code", "in", list(variantes_codigo))], limit=1
-            )
-            if not doc_type:
-                logger.warning(
-                    "No se encontró l10n_latam.document.type con código %s (comprobante: %s). "
-                    "El campo 'Tipo de Documento' va a quedar vacío; completalo a mano.",
-                    variantes_codigo,
-                    datos.tipo_comprobante,
+        if codigo:
+            try:
+                # Odoo puede guardar el código con o sin cero a la izquierda
+                # ("01" vs "1"); probamos ambas variantes.
+                variantes_codigo = {codigo, codigo.lstrip("0") or "0"}
+                doc_type = self._execute(
+                    "l10n_latam.document.type", "search", [("code", "in", list(variantes_codigo))], limit=1
                 )
-                return {}
-            valores = {"l10n_latam_document_type_id": doc_type[0]}
-            if datos.punto_venta and datos.numero_comprobante and self._campo_existe(
-                "account.move", "l10n_latam_document_number"
-            ):
+                if doc_type:
+                    valores["l10n_latam_document_type_id"] = doc_type[0]
+                else:
+                    logger.warning(
+                        "No se encontró l10n_latam.document.type con código %s (comprobante: %s). "
+                        "El campo 'Tipo de Documento' va a quedar vacío; completalo a mano.",
+                        variantes_codigo,
+                        datos.tipo_comprobante,
+                    )
+            except OdooError as e:
+                logger.warning("No se pudo resolver el 'Tipo de Documento' de localización AR: %s", e)
+
+        # Sin código AFIP (facturas/recibos del exterior, que no tienen el
+        # formato de comprobante argentino): Odoo asigna solo el tipo de
+        # documento "Invoices and Receipts from Abroad" por defecto según el
+        # país del proveedor, pero no completa el número -- si no lo
+        # hacemos nosotros, queda en blanco y hay que tipearlo a mano en
+        # cada una de estas facturas (son muchas: Hologram, Anthropic, etc.
+        # facturan por consumo, una factura chica por vez).
+        if self._campo_existe("account.move", "l10n_latam_document_number"):
+            if datos.punto_venta and datos.numero_comprobante:
                 valores["l10n_latam_document_number"] = _formatear_numero_documento(
                     datos.punto_venta, datos.numero_comprobante
                 )
-            return valores
-        except OdooError as e:
-            logger.warning("No se pudieron setear campos de localización AR: %s", e)
-            return {}
+            elif datos.numero_comprobante:
+                # Sin punto de venta no corresponde el padding PPPPP-NNNNNNNN
+                # (formato AFIP argentino): se guarda el número tal cual lo
+                # extrajo la IA, como texto libre.
+                valores["l10n_latam_document_number"] = str(datos.numero_comprobante).strip()
+
+        return valores
 
     # ------------------------------------------------------------------ #
     # Ajuste de total (para comprobantes complejos donde la suma de ítems +
