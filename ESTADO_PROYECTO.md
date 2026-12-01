@@ -6,7 +6,7 @@
 > que se hacen cambios relevantes. Para instalación/uso paso a paso, ver
 > `README.md`. Para un resumen de una línea, ver `leeme.txt`.
 
-Última actualización: 2026-11-13.
+Última actualización: 2026-12-01.
 
 ## Qué es
 
@@ -175,6 +175,24 @@ Carpetas de trabajo (locales, no versionadas): `entrada/`, `procesadas/`
 
 ## Historial reciente (commits más recientes primero)
 
+- `a5d491e` Evitar cargar a Alltrack como su propio proveedor por
+  confusión de CUIT: la IA a veces toma el bloque del COMPRADOR (Alltrack)
+  como si fuera el proveedor real, en formatos donde ese bloque dice
+  literalmente "Razón social: ALLTRACK S.A." cerca de su CUIT
+  (30-71685121-0) — pasa con facturas C de monotributistas de
+  MercadoLibre (formato "Contabilium") y con algunos layouts de PDF que
+  interlazan ambos CUITs. Se aclaró en el prompt de extracción
+  (`extractor.py`) y se agregó un corte duro en
+  `odoo_client.buscar_o_crear_proveedor` que compara el CUIT extraído
+  contra el CUIT de la propia compañía en Odoo (`res.company.vat`) y
+  tira `OdooError` si coinciden, en vez de terminar creando una factura
+  de proveedor con Alltrack como proveedor. Detectado el 2026-12-01 al
+  revisar un lote grande de facturas cayendo a error en Drive
+  (`con_errores`): varios casos (Bustamante Victor Daniel, Tienda
+  Ferretera SRL vía ML, West Fun S.A., e incluso una factura de VENTA de
+  Alltrack a un cliente que se coló en la bandeja de entrada) coincidían
+  con este patrón. Pendiente: reprocesar a mano las facturas que ya
+  habían caído a error por este motivo antes del fix.
 - *(sin commitear)* Ampliar la asignación de "IVA No Corresponde": ahora
   se fuerza en **todas** las líneas de facturas de proveedores del
   exterior/tipo C (antes solo en las de alícuota 0), y además se usa
