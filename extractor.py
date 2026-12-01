@@ -72,6 +72,15 @@ Reglas importantes:
   advertilo.
 - Nunca inventes un CUIT, CAE o número de comprobante: si no se lee con claridad, \
   dejalo en null y advertí sobre eso.
+- Los campos "proveedor_*" son SIEMPRE quien EMITE la factura (el vendedor/prestador \
+  que cobra), nunca quien la RECIBE (el comprador). Ojo con las facturas de \
+  vendedores individuales/monotributistas de MercadoLibre (formato "Contabilium"): \
+  en ese diseño el bloque del COMPRADOR suele estar etiquetado literalmente "Razón \
+  social: ALLTRACK S.A." seguido de su CUIT, mientras que el vendedor real aparece \
+  arriba SIN esa etiqueta explícita (solo nombre, domicilio y CUIT), antes del \
+  detalle de ítems y el CAE. Nunca pongas "ALLTRACK S.A." ni el CUIT 30716851210 (o \
+  30-71685121-0) en proveedor_razon_social/proveedor_cuit: es nuestra propia \
+  empresa, siempre la compradora en estas facturas, nunca el proveedor.
 - Si el PDF contiene varias páginas o secciones con el mismo comprobante repetido \
   (por ejemplo el formato clásico argentino de "Original" / "Duplicado" / \
   "Triplicado", o directamente el mismo comprobante escaneado más de una vez), \

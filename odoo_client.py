@@ -185,6 +185,7 @@ class OdooClient:
         self._proveedores_cache: Optional[List[tuple[int, str]]] = None
         self._mapeo_tipo_costo: Optional[List[dict]] = None
         self._tipo_costo_id_cache: Dict[tuple, Optional[int]] = {}
+        self._cuit_propio_cache: Optional[str] = None  # "" = no se pudo resolver
 
     # ------------------------------------------------------------------ #
     # Conexión
@@ -343,6 +344,24 @@ class OdooClient:
             return mejor_id
         return None
 
+    def _cuit_propia_empresa(self) -> Optional[str]:
+        """CUIT (solo dígitos) de la compañía Odoo a la que nos conectamos.
+        Se usa para detectar el caso en que la IA confundió el emisor
+        (proveedor real) con el receptor de la factura (nosotros mismos),
+        algo que pasa con cierto formato de facturas de vendedores
+        individuales/monotributistas de MercadoLibre (ver
+        buscar_o_crear_proveedor). Se resuelve una sola vez y se cachea."""
+        if self._cuit_propio_cache is not None:
+            return self._cuit_propio_cache or None
+        try:
+            compania = self._execute("res.company", "search_read", [], fields=["vat"], limit=1)
+        except OdooError:
+            self._cuit_propio_cache = ""
+            return None
+        vat = compania[0]["vat"] if compania and compania[0].get("vat") else ""
+        self._cuit_propio_cache = "".join(ch for ch in vat if ch.isdigit())
+        return self._cuit_propio_cache or None
+
     def buscar_o_crear_proveedor(self, datos: DatosFactura) -> tuple[int, bool]:
         """Devuelve (partner_id, fue_creado). Prioridad de matching: CUIT
         (fuente más confiable) y, si la factura no trae CUIT, similitud de
@@ -350,6 +369,19 @@ class OdooClient:
         proveedores por variaciones menores de razón social entre
         facturas del mismo proveedor)."""
         razon_social = _normalizar_razon_social(datos.proveedor_razon_social)
+
+        if datos.proveedor_cuit:
+            digitos_extraido = "".join(ch for ch in datos.proveedor_cuit if ch.isdigit())
+            cuit_propio = self._cuit_propia_empresa()
+            if cuit_propio and digitos_extraido == cuit_propio:
+                raise OdooError(
+                    f"El proveedor extraído ('{razon_social}', CUIT {datos.proveedor_cuit}) tiene el mismo "
+                    "CUIT que nuestra propia empresa: la IA confundió el emisor (proveedor real) de la "
+                    "factura con el receptor/comprador (nosotros). Esto pasa con algunos formatos de "
+                    "vendedores de MercadoLibre donde el bloque del comprador dice literalmente 'Razón "
+                    "social: ...' y la IA lo toma por error como si fuera el proveedor. Revisar el PDF "
+                    "original y cargar la factura a mano."
+                )
 
         partner_id = None
         if datos.proveedor_cuit:
