@@ -127,7 +127,7 @@ class Config:
             odoo_default_journal_id=_opcional_int("ODOO_DEFAULT_JOURNAL_ID"),
             odoo_enable_l10n_ar=_opcional_bool("ODOO_ENABLE_L10N_AR", True),
             anthropic_api_key=_obligatoria("ANTHROPIC_API_KEY"),
-            anthropic_model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5"),
+            anthropic_model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5"),
             crear_proveedor_si_no_existe=_opcional_bool("CREAR_PROVEEDOR_SI_NO_EXISTE", True),
             posponer_estado_borrador=True,
             carpeta_entrada=_ruta_config("CARPETA_ENTRADA", "entrada"),
