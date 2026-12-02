@@ -242,8 +242,8 @@
   {
     "cuit": "33-69968545-9",
     "razon_social": "CORREO ANDREANI S.A.",
-    "tipo_costo": "Proyectos",
-    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Logistica"
   },
   {
     "cuit": "30-71017365-2",
@@ -770,8 +770,8 @@
   {
     "cuit": "30-67155923-8",
     "razon_social": "TRANSPORTES BRINATTI S.R.L.",
-    "tipo_costo": "Proyectos",
-    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Logistica"
   },
   {
     "cuit": "30-71696653-0",
