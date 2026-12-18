@@ -1,5 +1,11 @@
 # Estado del proyecto — fc_to_odoo
 
+> **Migración de servidor (2026-12-18):** este proceso corre ahora en
+> `alltrack@136.80.75.170`, en `/home/alltrack/administracion/proveedores/fc_to_odoo`
+> (antes `35.255.9.85`, que se va a dar de baja; el repo también se movió de
+> la cuenta `alltrack` a `Alltrack-LV`). Ver `C:\Proyectos\MIGRACION_SERVIDOR.md`
+> para el detalle completo.
+
 > Este archivo es para que Claude (u otra persona) pueda retomar el
 > trabajo en este proyecto sin necesitar una explicación completa de
 > nuevo, por ejemplo si se cambia de PC. Se mantiene actualizado a medida
