@@ -177,7 +177,7 @@ def extraer_datos_factura(
         logger.info("Consultando a Claude (%s) para %s [intento %d]", modelo, ruta_pdf.name, intento)
         respuesta = cliente.messages.create(
             model=modelo,
-            max_tokens=4096,
+            max_tokens=8192,
             system=prompt,
             messages=mensajes,
         )
