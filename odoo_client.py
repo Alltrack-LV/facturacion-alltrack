@@ -93,6 +93,28 @@ _ORIGEN_DRIVE_A_VALOR_ODOO = {
 }
 
 
+# Campos Studio (account.move) para el ejercicio/ciclo fiscal de la empresa
+# (ej. "2026-2027") y el período fiscal del comprobante (ej. "2026-12"), que
+# hasta ahora se completaban a mano en cada factura.
+_CAMPO_CICLO_FISCAL = "x_studio_ciclo_fiscal"
+_CAMPO_PERIODO_FISCAL = "x_studio_periodo_fiscal"
+
+
+def _ciclo_y_periodo_fiscal(fecha_emision: str) -> tuple[str, str]:
+    """Ciclo fiscal y período fiscal a partir de la fecha de emisión
+    (YYYY-MM-DD). El ejercicio de la empresa arranca el 1° de septiembre:
+    un comprobante de septiembre a diciembre pertenece al ciclo que
+    arranca ese mismo año calendario (ej. set-2026 a ago-2027 =
+    "2026-2027"); de enero a agosto, al ciclo que arrancó el año
+    calendario anterior. El período fiscal es simplemente el año-mes
+    calendario del comprobante ("YYYY-MM")."""
+    anio, mes = int(fecha_emision[:4]), int(fecha_emision[5:7])
+    inicio_ciclo = anio if mes >= 9 else anio - 1
+    ciclo_fiscal = f"{inicio_ciclo}-{inicio_ciclo + 1}"
+    periodo_fiscal = fecha_emision[:7]
+    return ciclo_fiscal, periodo_fiscal
+
+
 # Umbral de similitud (0-1, ver difflib.SequenceMatcher.ratio) para
 # considerar que el nombre de un proveedor extraído de una factura sin
 # CUIT es "el mismo" que uno ya cargado en Odoo, y así evitar crear un
@@ -1041,6 +1063,15 @@ class OdooClient:
                     "No existe el campo '%s' en account.move; no se pudo guardar el origen '%s'.",
                     _CAMPO_ORIGEN, origen,
                 )
+
+        if (
+            datos.fecha_emision
+            and self._campo_existe("account.move", _CAMPO_CICLO_FISCAL)
+            and self._campo_existe("account.move", _CAMPO_PERIODO_FISCAL)
+        ):
+            ciclo_fiscal, periodo_fiscal = _ciclo_y_periodo_fiscal(datos.fecha_emision)
+            valores_factura[_CAMPO_CICLO_FISCAL] = ciclo_fiscal
+            valores_factura[_CAMPO_PERIODO_FISCAL] = periodo_fiscal
 
         valores_factura.update(self._valores_l10n_ar(datos))
         valores_factura.update(self._valores_tipo_costo(datos))
