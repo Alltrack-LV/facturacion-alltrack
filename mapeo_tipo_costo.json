@@ -90,6 +90,12 @@
     "sub_tipo_costo": "Software y Licencias"
   },
   {
+    "cuit": null,
+    "razon_social": "Asana, Inc.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
     "cuit": "20-21429640-4",
     "razon_social": "AUDISIO JORGE SEBASTIAN",
     "tipo_costo": "Costos Operativos",
@@ -746,8 +752,8 @@
   {
     "cuit": "30-71407805-0",
     "razon_social": "TAKSA S.A.",
-    "tipo_costo": "Proyectos",
-    "sub_tipo_costo": "Sistema de Cobranza en Transporte"
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Logistica"
   },
   {
     "cuit": "30-63945373-8",
@@ -842,6 +848,60 @@
   {
     "cuit": null,
     "razon_social": "Z ELECTRICIDAD S.A.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71662063-4",
+    "razon_social": "FIRST LABEL S.R.L.",
+    "tipo_costo": "Bienes de Uso",
+    "sub_tipo_costo": "Kit de Internet Vía Satélite Starlink"
+  },
+  {
+    "cuit": "30-67881435-7",
+    "razon_social": "TELEFONICA MOVILES ARGENTINA S.A.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Chips de Telefonia / M2M"
+  },
+  {
+    "cuit": "30-70944784-6",
+    "razon_social": "Industrial and Commercial Bank of China (Argentina) S.A.U.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Servicios Banco"
+  },
+  {
+    "cuit": "27-21648160-2",
+    "razon_social": "BATISTA GLADYS FABIANA",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Honorarios Profesionales"
+  },
+  {
+    "cuit": "33-71602280-9",
+    "razon_social": "RUPTEC S.R.L.",
+    "tipo_costo": "Costos Operativos",
+    "sub_tipo_costo": "Software y Licencias"
+  },
+  {
+    "cuit": "30-71576219-2",
+    "razon_social": "ALIANTE SOCIEDAD ANONIMA",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71785274-1",
+    "razon_social": "DROPMARKET S.R.L.",
+    "tipo_costo": "Proyectos",
+    "sub_tipo_costo": "Galpón"
+  },
+  {
+    "cuit": "30-71665033-9",
+    "razon_social": "M2MDATAGLOBAL S.A.S.",
+    "tipo_costo": "Costo Directo",
+    "sub_tipo_costo": "Chips de Telefonia / M2M"
+  },
+  {
+    "cuit": "30-71823021-3",
+    "razon_social": "METAL-MAQ SRL",
     "tipo_costo": "Proyectos",
     "sub_tipo_costo": "Galpón"
   }
