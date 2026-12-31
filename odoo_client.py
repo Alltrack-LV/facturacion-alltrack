@@ -2,10 +2,11 @@
 Cliente Odoo (XML-RPC) para cargar facturas de proveedor a partir de los
 datos extraídos de un PDF o imagen.
 
-La factura siempre se crea en estado "borrador" (draft) — nunca se
-publica/valida automáticamente. La idea es ahorrar la carga manual de
-datos, pero la revisión y confirmación contable la sigue haciendo una
-persona en Odoo.
+La factura se crea en estado "borrador" (draft) y, si
+`CONFIRMAR_FACTURA_AUTOMATICAMENTE` está activo (por defecto sí), se
+confirma (`action_post`) automáticamente a continuación. Si Odoo la
+rechaza al confirmarla (impuesto faltante, etc.), queda en borrador con
+una advertencia para revisar a mano.
 """
 from __future__ import annotations
 
@@ -860,6 +861,20 @@ class OdooClient:
             diferencia,
         )
 
+    def _confirmar_factura(self, invoice_id: int, advertencias: List[str]) -> None:
+        """Confirma (action_post) la factura recién creada. Si Odoo la
+        rechaza (p. ej. una línea sin impuesto, o un tipo de cambio
+        faltante), la deja en borrador y agrega una advertencia en vez de
+        propagar el error."""
+        try:
+            self._execute("account.move", "action_post", [invoice_id])
+            logger.info("Factura id=%s confirmada automáticamente.", invoice_id)
+        except OdooError as e:
+            advertencias.append(
+                f"No se pudo confirmar la factura automáticamente, quedó en borrador: {e}"
+            )
+            logger.warning("No se pudo confirmar la factura id=%s: %s", invoice_id, e)
+
     # ------------------------------------------------------------------ #
     # Creación de la factura
     # ------------------------------------------------------------------ #
@@ -1082,6 +1097,9 @@ class OdooClient:
         self._ajustar_total_si_no_coincide(invoice_id, datos, advertencias, narracion_partes)
 
         self.adjuntar_archivo(invoice_id, ruta_pdf, nombre_archivo, datos)
+
+        if self.cfg.confirmar_factura_automaticamente:
+            self._confirmar_factura(invoice_id, advertencias)
 
         return ResultadoCarga(
             invoice_id=invoice_id,

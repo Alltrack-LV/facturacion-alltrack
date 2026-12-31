@@ -12,14 +12,16 @@
 > que se hacen cambios relevantes. Para instalación/uso paso a paso, ver
 > `README.md`. Para un resumen de una línea, ver `leeme.txt`.
 
-Última actualización: 2026-12-01.
+Última actualización: 2026-12-31.
 
 ## Qué es
 
 Script en Python que automatiza la carga de facturas de proveedor a Odoo:
 lee PDFs/imágenes de facturas, las interpreta con la API de Claude
-(Anthropic), y crea la factura en Odoo **en borrador** (nunca confirma
-solo — siempre hay revisión humana después). Las facturas en USD se
+(Anthropic), y crea la factura en Odoo, confirmándola automáticamente
+(`CONFIRMAR_FACTURA_AUTOMATICAMENTE=true` por defecto — hay un control
+posterior que la revisa ya confirmada; si Odoo rechaza la confirmación
+queda en borrador con advertencia). Las facturas en USD se
 cargan en Odoo en USD (no se convierten a ARS); se les asocia la
 cotización de referencia del BCRA de la fecha de emisión para que Odoo
 valúe bien en pesos. Detalle funcional completo en `README.md`.
@@ -94,8 +96,16 @@ Carpetas de trabajo (locales, no versionadas): `entrada/`, `procesadas/`
 
 ## Decisiones de diseño a tener en cuenta
 
-- **Nunca se confirma una factura automáticamente** — es intencional,
-  para que la IA no pueda equivocarse "en producción" sin revisión.
+- **Se confirma la factura automáticamente** (`action_post`) después de
+  crearla, salvo `CONFIRMAR_FACTURA_AUTOMATICAMENTE=false` en el `.env`.
+  Decisión del dueño del proyecto (2026-12-31): hay un control posterior
+  que revisa las facturas ya confirmadas. Si Odoo rechaza la confirmación
+  (p. ej. línea sin impuesto), queda en borrador con advertencia — nunca
+  se fuerza ni se oculta el error.
+- Se completan los campos Studio `x_studio_ciclo_fiscal` y
+  `x_studio_periodo_fiscal` en `account.move` a partir de la fecha de
+  emisión (ejercicio arranca en septiembre), si esos campos existen en
+  el Odoo de destino.
 - Los ítems se cargan sin producto asociado, todos a la cuenta contable
   por defecto (`ODOO_DEFAULT_EXPENSE_ACCOUNT_ID`); no hay mapeo
   proveedor→cuenta todavía (ver "Próximos pasos" en el README).
@@ -148,9 +158,9 @@ Carpetas de trabajo (locales, no versionadas): `entrada/`, `procesadas/`
   similitud de razón social si la factura no trae CUIT — mismo criterio
   que para no duplicar proveedores). Si el proveedor no está en el
   archivo, o los campos no existen en esta instancia de Odoo, no hace
-  nada (queda para completar a mano, como hasta ahora). Como la factura
-  siempre queda en borrador, un match incorrecto se corrige en la
-  revisión humana antes de confirmar. **Proveedores que se dejaron
+  nada (queda para completar a mano, como hasta ahora). Un match
+  incorrecto se corrige en la revisión posterior en Odoo (ver
+  confirmación automática más arriba). **Proveedores que se dejaron
   afuera a propósito** porque facturan rubros distintos según la
   factura, no uno fijo (asignarles un tipo fijo mal-clasificaría la
   mitad de sus facturas): Cooperativa Eléctrica de Gral. Pico (factura

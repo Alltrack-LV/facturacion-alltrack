@@ -2,12 +2,16 @@
 
 Script que lee facturas de proveedor en PDF o imagen (foto/escaneo: jpg,
 png, webp, gif — con cualquier diseño/formato, ya sean digitales o
-escaneadas), interpreta su contenido con IA (Claude) y las carga en Odoo
-como **facturas en borrador**, vía la API de Odoo.
+escaneadas), interpreta su contenido con IA (Claude) y las carga en Odoo, vía la API
+de Odoo.
 
-El objetivo es ahorrar el tipeo manual de cada factura. La revisión y
-confirmación contable la sigue haciendo una persona en Odoo — el script
-nunca valida/publica una factura automáticamente.
+El objetivo es ahorrar el tipeo manual de cada factura. Por defecto
+(`CONFIRMAR_FACTURA_AUTOMATICAMENTE=true`), el script también confirma
+(`action_post`) la factura en Odoo; si Odoo la rechaza al confirmarla
+(p. ej. falta un impuesto en alguna línea), queda en borrador con una
+advertencia para revisar a mano. Se puede desactivar la confirmación
+automática con `CONFIRMAR_FACTURA_AUTOMATICAMENTE=false` para que todas
+queden siempre en borrador.
 
 ## Qué hace, paso a paso
 
@@ -30,9 +34,10 @@ nunca valida/publica una factura automáticamente.
 6. Si ya existe una factura para el mismo proveedor + número de
    comprobante + fecha de emisión, no la duplica (ver [Duplicados](#cosas-para-tener-en-cuenta)
    más abajo).
-7. Crea la factura (`account.move`, tipo "factura de proveedor") **en
-   estado borrador**, con todas las líneas, impuestos y una nota con el
-   detalle de CAE / observaciones / advertencias de la extracción.
+7. Crea la factura (`account.move`, tipo "factura de proveedor") con
+   todas las líneas, impuestos y una nota con el detalle de CAE /
+   observaciones / advertencias de la extracción, y la confirma
+   (salvo que falle la confirmación o esté desactivada, ver arriba).
 8. Adjunta el PDF/imagen original de la factura a ese `account.move` en
    Odoo (se ve tanto en la lista de adjuntos como en el visor de la
    factura), para no tener que ir a buscarlo aparte a la hora de revisarla.
@@ -68,7 +73,7 @@ Completá el archivo `.env` con:
 - **`ODOO_DEFAULT_EXPENSE_ACCOUNT_ID`**: el ID de la cuenta contable que se
   va a usar en cada línea de factura (como no armamos un maestro de
   productos, cada línea necesita una cuenta). Se puede ajustar después,
-  factura por factura, antes de confirmarla en Odoo.
+  factura por factura, en Odoo.
 - **`ANTHROPIC_API_KEY`**: se genera en
   [console.anthropic.com](https://console.anthropic.com/settings/keys).
 - **Carpetas** (`CARPETA_ENTRADA`, `CARPETA_PROCESADAS`, `CARPETA_ERRORES`):
@@ -114,7 +119,9 @@ Al terminar, revisá:
   lista archivo por archivo si se cargó, si era duplicada, o si dio
   error — y cualquier advertencia de la extracción.
 - **En Odoo**, las facturas nuevas quedan en *Contabilidad → Proveedores →
-  Facturas*, en estado *Borrador*. Ahí se revisan y se confirman.
+  Facturas*, confirmadas (salvo las que Odoo rechazó al confirmarlas,
+  que quedan en estado *Borrador* con una advertencia). Revisalas igual,
+  sobre todo las que tengan advertencias en el CSV de auditoría.
 
 ## Carpeta de Google Drive como fuente de facturas
 
@@ -267,10 +274,13 @@ contenedor.
 
 ## Cosas para tener en cuenta
 
-- **Nunca se confirma/valida ninguna factura automáticamente.** Es
-  intencional: la IA puede equivocarse (sobre todo en facturas de mala
-  calidad de escaneo), así que siempre queda una revisión humana antes de
-  que la factura impacte contablemente.
+- **Por defecto se confirma automáticamente cada factura cargada**
+  (`CONFIRMAR_FACTURA_AUTOMATICAMENTE=true`), asumiendo que hay un
+  control posterior que la revisa ya confirmada. La IA puede
+  equivocarse (sobre todo en facturas de mala calidad de escaneo), así
+  que si preferís una revisión humana previa a que impacte
+  contablemente, poné `CONFIRMAR_FACTURA_AUTOMATICAMENTE=false` en el
+  `.env` para que todas queden en borrador como antes.
 - **Los "items" de cada factura se cargan sin producto asociado** (solo
   descripción, cantidad, precio e impuesto), usando la cuenta contable por
   defecto configurada en `.env`. Si querés que ciertos gastos vayan a

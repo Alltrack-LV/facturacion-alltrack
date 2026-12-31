@@ -2,12 +2,12 @@ FC_TO_ODOO - Carga automatica de facturas de proveedor a Odoo
 ================================================================
 
 Que hace: lee facturas de proveedor (PDF o foto/escaneo: jpg, png, webp,
-gif), las interpreta con IA (Claude, Anthropic) y las carga en Odoo como
-facturas en borrador via API. Si la factura esta en USD, se carga en
-Odoo en USD (no se convierte), y se le asocia la cotizacion oficial del
-BCRA de la fecha de emision para que Odoo value bien en pesos. Nunca
-confirma facturas solo: siempre queda pendiente de revision humana en
-Odoo.
+gif), las interpreta con IA (Claude, Anthropic) y las carga en Odoo via
+API, confirmandolas automaticamente (CONFIRMAR_FACTURA_AUTOMATICAMENTE=
+true por defecto; si Odoo rechaza la confirmacion, queda en borrador
+con advertencia). Si la factura esta en USD, se carga en Odoo en USD
+(no se convierte), y se le asocia la cotizacion oficial del BCRA de la
+fecha de emision para que Odoo value bien en pesos.
 
 Origen de las facturas: una carpeta compartida de Google Drive (carpeta
 "a procesar/ML|TC|OTRO"), o una carpeta local si no hay Drive configurado.

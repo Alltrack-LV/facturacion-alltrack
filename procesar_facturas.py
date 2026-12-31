@@ -40,10 +40,11 @@ dentro de Drive si el origen fue Drive):
 Requiere un archivo .env configurado (ver .env.example) con las
 credenciales de Odoo y de Anthropic.
 
-IMPORTANTE: las facturas se crean SIEMPRE en estado borrador en Odoo.
-Este script no valida/confirma ninguna factura automáticamente — el
-objetivo es ahorrar la carga manual de datos, no reemplazar la revisión
-contable.
+IMPORTANTE: las facturas se crean en Odoo y, salvo que
+CONFIRMAR_FACTURA_AUTOMATICAMENTE=false, se confirman (action_post)
+automáticamente. Si Odoo rechaza la confirmación (p. ej. falta un
+impuesto), la factura queda en borrador con una advertencia para
+revisar a mano.
 """
 from __future__ import annotations
 
@@ -274,14 +275,14 @@ def procesar_un_archivo(
                 log.warning("%s: ya existía una factura equivalente (id=%s). No se creó una nueva.", ruta_pdf.name, resultado.invoice_id)
             else:
                 log.info(
-                    "%s: factura en BORRADOR creada en Odoo (id=%s, proveedor %s%s)",
+                    "%s: factura creada en Odoo (id=%s, proveedor %s%s)",
                     ruta_pdf.name,
                     resultado.invoice_id,
                     datos.proveedor_razon_social,
                     " - proveedor nuevo" if resultado.proveedor_creado else "",
                 )
                 if resultado.advertencias:
-                    log.warning("%s: revisar antes de confirmar -> %s", ruta_pdf.name, " | ".join(resultado.advertencias))
+                    log.warning("%s: revisar -> %s", ruta_pdf.name, " | ".join(resultado.advertencias))
                 if resultado.lineas_sin_impuesto_detectado:
                     log.warning(
                         "%s: no se encontró impuesto configurado en Odoo para estas líneas: %s",
@@ -558,7 +559,7 @@ def main() -> int:
         return 0
 
     log.info("Listo. Detalle de auditoría en: %s", _archivo_auditoria_de_hoy())
-    log.info("Recordá: todas las facturas quedaron en BORRADOR en Odoo. Revisalas antes de confirmarlas.")
+    log.info("Recordá: revisá las facturas con advertencias (las que no pudieron confirmarse quedaron en borrador).")
     return 0
 
 

@@ -37,6 +37,10 @@ class FakeExecuteKw:
     def __call__(self, db, uid, key, model, method, args, kwargs=None):
         kwargs = kwargs or {}
 
+        if model == "res.company":
+            if method == "search_read":
+                return []
+
         if model == "res.partner":
             if method == "search":
                 return []  # nunca lo encontramos -> se crea
@@ -69,6 +73,8 @@ class FakeExecuteKw:
                 move = self.moves[args[0][0]]
                 neto = sum(linea["price_unit"] * linea.get("quantity", 1) for _, _, linea in move["invoice_line_ids"])
                 return [{"amount_total": round(neto * 1.21, 2)}]
+            if method == "action_post":
+                return True
 
         if model == "res.currency.rate":
             if method == "search":
@@ -119,7 +125,7 @@ def _config_de_prueba() -> Config:
         anthropic_api_key="fake_anthropic_key",
         anthropic_model="claude-sonnet-4-5",
         crear_proveedor_si_no_existe=True,
-        posponer_estado_borrador=True,
+        confirmar_factura_automaticamente=True,
         carpeta_entrada=Path(__file__).parent / "_fake_entrada",
         carpeta_procesadas=Path(__file__).parent / "_fake_procesadas",
         carpeta_errores=Path(__file__).parent / "_fake_errores",

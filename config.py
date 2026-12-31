@@ -98,7 +98,7 @@ class Config:
 
     # Comportamiento
     crear_proveedor_si_no_existe: bool
-    posponer_estado_borrador: bool  # siempre True por seguridad; se deja como flag explícito
+    confirmar_factura_automaticamente: bool
 
     # Carpetas
     carpeta_entrada: Path
@@ -129,7 +129,7 @@ class Config:
             anthropic_api_key=_obligatoria("ANTHROPIC_API_KEY"),
             anthropic_model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5"),
             crear_proveedor_si_no_existe=_opcional_bool("CREAR_PROVEEDOR_SI_NO_EXISTE", True),
-            posponer_estado_borrador=True,
+            confirmar_factura_automaticamente=_opcional_bool("CONFIRMAR_FACTURA_AUTOMATICAMENTE", True),
             carpeta_entrada=_ruta_config("CARPETA_ENTRADA", "entrada"),
             carpeta_procesadas=_ruta_config("CARPETA_PROCESADAS", "procesadas"),
             carpeta_errores=_ruta_config("CARPETA_ERRORES", "con_errores"),
